@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.local/
+test-results/
+
+.vercel/
+*.dump
+*.sql.gz
+.vercel
+.env*
+
+!.env.example

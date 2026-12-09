@@ -1,0 +1,120 @@
+import type { RevisionData } from "./revision-types";
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  center: string;
+  title: string;
+  active: boolean;
+  weeklyHours: number;
+  centerAccess: string[];
+  accountManaged?: boolean;
+};
+export type Business = {
+  id: string;
+  ownerId: string | null;
+  name: string;
+  industry: string;
+  description: string;
+};
+export type Task = {
+  id: string;
+  title: string;
+  description: string;
+  center: string;
+  businessId: string | null;
+  assigneeId: string;
+  creatorId: string;
+  status: string;
+  priority: string;
+  dueDate: string | null;
+  estimatedHours: number;
+  evidence: string;
+  delayReason: string;
+  version: number;
+  updatedAt: string;
+  createdAt: string;
+  comments: { id: string; authorId: string; body: string; createdAt: string }[];
+};
+export type WorkRecord = {
+  id: string;
+  center: string;
+  module: string;
+  title: string;
+  description: string;
+  businessId: string | null;
+  ownerId: string;
+  creatorId: string;
+  status: string;
+  dueDate: string | null;
+  fields: Record<string, string | number>;
+  version: number;
+  archived: boolean;
+  updatedAt: string;
+};
+export type Approval = {
+  id: string;
+  title: string;
+  description: string;
+  requesterId: string;
+  approverId: string;
+  recordId: string | null;
+  status: string;
+  decisionNote: string;
+  createdAt: string;
+};
+export type Message = {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  subject: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+};
+export type Workspace = RevisionData & {
+  activeBusinessId: string;
+  isBusinessOwner: boolean;
+  memberships: {
+    id: string;
+    businessId: string;
+    userId: string;
+    role: string;
+    center: string;
+    centerAccess: string[];
+    active: boolean;
+  }[];
+  user: Person;
+  users: Person[];
+  businesses: Business[];
+  tasks: Task[];
+  records: WorkRecord[];
+  approvals: Approval[];
+  messages: Message[];
+  notifications: {
+    id: string;
+    title: string;
+    taskId: string | null;
+    readAt: string | null;
+    createdAt: string;
+  }[];
+  timeEntries: {
+    id: string;
+    userId: string;
+    taskId: string;
+    startedAt: string;
+    endedAt: string | null;
+    minutes: number;
+    note: string;
+  }[];
+  activity: {
+    id: string;
+    actorId: string;
+    action: string;
+    entityId: string;
+    center: string;
+    details: string;
+    createdAt: string;
+  }[];
+};

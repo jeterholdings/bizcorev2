@@ -1,0 +1,56 @@
+{
+  "name": "bizcore",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "prisma generate && next build",
+    "start": "next start --hostname 127.0.0.1",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui",
+    "typecheck": "tsc --noEmit",
+    "test:ui": "tsx --test tests/interface.test.tsx",
+    "test:api": "tsx --test tests/workflows.test.ts",
+    "format": "prettier --write app lib tests prisma/seed.ts prisma.config.ts next.config.ts",
+    "db:start": "bash scripts/database.sh start",
+    "db:stop": "bash scripts/database.sh stop",
+    "test:revisions": "tsx --test tests/revisions.test.ts",
+    "integrations:sync": "tsx scripts/sync-integrations.ts",
+    "test:businesses": "tsx --test tests/businesses.test.ts",
+    "test:atd": "tsx --test tests/atd.test.ts",
+    "vercel-build": "node scripts/vercel-build.mjs",
+    "db:bootstrap": "tsx scripts/bootstrap-production.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "dotenv": "^18.0.10",
+    "lucide-react": "^1.89.0",
+    "next": "^16.5.1",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^26.1.0",
+    "prettier": "^3.10.2",
+    "prisma": "^7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  },
+  "type": "module",
+  "overrides": {
+    "effect": "3.22.6"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

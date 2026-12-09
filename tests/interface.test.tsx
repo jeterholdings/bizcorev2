@@ -1,0 +1,322 @@
+import "dotenv/config";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { createElement } from "react";
+const db = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
+const prefix = `Interface ${Date.now()}`;
+let createdBusinessId = "";
+test("Interface connects executive assignment, employee delivery, and executive acceptance", async () => {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    url: "http://127.0.0.1:3000",
+  });
+  Object.defineProperty(globalThis, "navigator", {
+    value: dom.window.navigator,
+    configurable: true,
+  });
+  for (const key of [
+    "window",
+    "document",
+    "HTMLElement",
+    "HTMLInputElement",
+    "MutationObserver",
+    "Event",
+    "MouseEvent",
+    "FormData",
+    "getComputedStyle",
+  ])
+    Object.defineProperty(globalThis, key, {
+      value: (dom.window as unknown as Record<string, unknown>)[key],
+      configurable: true,
+    });
+  const originalFetch = globalThis.fetch;
+  let cookie = "";
+  globalThis.fetch = async (input, init) => {
+    const response = await originalFetch(
+      new URL(String(input), "http://127.0.0.1:3000"),
+      { ...init, headers: { ...init?.headers, Cookie: cookie } },
+    );
+    const c = response.headers.get("set-cookie");
+    if (c) cookie = c.split(";")[0];
+    return response;
+  };
+  const { render, screen, waitFor, within, cleanup, fireEvent } =
+    await import("@testing-library/react");
+  const user = {
+    clear: async (el: HTMLElement) => {
+      fireEvent.change(el, { target: { value: "" } });
+    },
+    type: async (el: HTMLElement, value: string) => {
+      fireEvent.change(el, { target: { value } });
+    },
+    click: async (el: HTMLElement) => {
+      fireEvent.click(el);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    },
+    selectOptions: async (el: HTMLElement, value: string) => {
+      fireEvent.change(el, { target: { value } });
+    },
+  };
+  const { default: App } = await import("../app/page");
+  try {
+    render(createElement(App));
+    async function signIn(role: string) {
+      await screen.findByLabelText("Work email");
+      await user.clear(screen.getByLabelText("Work email"));
+      await user.type(
+        screen.getByLabelText("Work email"),
+        `${role}@bizcore.local`,
+      );
+      await user.type(
+        screen.getByLabelText("Password"),
+        process.env.SEED_PASSWORD!,
+      );
+      await user.click(
+        screen.getByRole("button", { name: /Sign in to workspace/ }),
+      );
+      await screen.findByRole("heading", {
+        name: /Your business, at a glance|Technology, in focus/,
+      });
+    }
+    async function signOut() {
+      await user.click(screen.getByRole("button", { name: "Sign out" }));
+      await screen.findByLabelText("Work email");
+    }
+    await signIn("executive");
+    const createButton = screen.getByRole("button", { name: /Create task/ });
+    await user.click(createButton);
+    let dialog = screen.getByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText("Assignment title"),
+      `${prefix} release`,
+    );
+    await user.type(
+      within(dialog).getByLabelText("Outcome and delivery details"),
+      "Ship and verify the release.",
+    );
+    await user.selectOptions(
+      within(dialog).getByLabelText("Center"),
+      "Technology",
+    );
+    const member = await db.user.findUniqueOrThrow({
+      where: { email: "member@bizcore.local" },
+    });
+    await user.selectOptions(
+      within(dialog).getByLabelText("Accountable person"),
+      member.id,
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      assert.ok(
+        !screen.queryByRole("dialog"),
+        "Dialog should close after saving",
+      ),
+    );
+    await signOut();
+    await signIn("member");
+    await user.click(
+      await screen.findByRole("row", { name: `Open ${prefix} release` }),
+    );
+    dialog = screen.getByRole("dialog");
+    assert.ok(within(dialog).getByText("Ship and verify the release."));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Update assignment" }),
+    );
+    dialog = screen.getByRole("dialog");
+    assert.ok(
+      (within(dialog).getByLabelText("Assignment title") as HTMLInputElement)
+        .disabled,
+    );
+    await user.selectOptions(
+      within(dialog).getByLabelText("Status"),
+      "In review",
+    );
+    await user.type(
+      within(dialog).getByLabelText("Delivery evidence URL"),
+      "https://example.com/release",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      assert.ok(
+        !screen.queryByRole("dialog"),
+        "Dialog should close after saving",
+      ),
+    );
+    assert.ok(screen.getAllByText("In review").length);
+    await signOut();
+    await signIn("executive");
+    await user.click(
+      await screen.findByRole("row", { name: `Open ${prefix} release` }),
+    );
+    dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Accept delivery" }),
+    );
+    await waitFor(() =>
+      assert.ok(within(screen.getByRole("dialog")).getByText("Done")),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Close dialog",
+      }),
+    );
+    await user.selectOptions(screen.getByLabelText("Center"), "HR");
+    await user.click(
+      screen.getByRole("button", { name: "Payroll & Compensation" }),
+    );
+    await user.click(screen.getByRole("button", { name: /New record/ }));
+    dialog = screen.getByRole("dialog");
+    assert.ok(within(dialog).getByLabelText("Team member"));
+    assert.ok(within(dialog).getByLabelText("Hourly rate (USD)"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Close dialog" }),
+    );
+    await user.selectOptions(screen.getByLabelText("Center"), "Marketing");
+    await user.click(screen.getByRole("button", { name: "Leads & Clients" }));
+    await user.click(
+      screen.getByRole("button", { name: /Add lead \/ client/ }),
+    );
+    dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), `${prefix} contact`);
+    await user.type(
+      within(dialog).getByLabelText("Email"),
+      `interface-${Date.now()}@example.com`,
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save record" }),
+    );
+    await waitFor(() =>
+      assert.ok(
+        !screen.queryByRole("dialog"),
+        "Contact editor closes after saving",
+      ),
+    );
+    await screen.findByRole("button", { name: `${prefix} contact` });
+    await user.selectOptions(screen.getByLabelText("Center"), "Finance");
+    await user.click(
+      screen.getByRole("button", { name: "Invoices & Reconciliation" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Record incoming invoice/ }),
+    );
+    dialog = screen.getByRole("dialog");
+    assert.ok(
+      within(dialog).getByLabelText("External invoice reference (unique)"),
+    );
+    assert.ok(
+      within(dialog).getByLabelText(
+        "Itemized fees: label | USD amount | allocation",
+      ),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Close editor" }),
+    );
+    await user.click(screen.getByRole("button", { name: "My Workday" }));
+    assert.ok(screen.getByRole("button", { name: "Clock in" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: /Add business/ }));
+    dialog = screen.getByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText("Business name"),
+      `${prefix} second workspace`,
+    );
+    await user.type(
+      within(dialog).getByLabelText("Industry"),
+      "Acceptance testing",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      assert.ok(
+        !screen.queryByRole("dialog"),
+        "Business creation closes its form",
+      ),
+    );
+    createdBusinessId = (
+      await db.business.findFirstOrThrow({
+        where: { name: `${prefix} second workspace` },
+      })
+    ).id;
+    await waitFor(() =>
+      assert.equal(
+        (screen.getByLabelText("Business workspace") as HTMLSelectElement)
+          .value,
+        createdBusinessId,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Team" }));
+    await user.type(
+      screen.getByLabelText("Team member email"),
+      "member@bizcore.local",
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Home center in this business"),
+      "Technology",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Grant business access" }),
+    );
+    await screen.findByRole("heading", { name: "Alex Davis" });
+    await signOut();
+    await signIn("member");
+    await user.selectOptions(
+      screen.getByLabelText("Business workspace"),
+      createdBusinessId,
+    );
+    await screen.findByRole("heading", { name: "Technology, in focus." });
+    await user.click(screen.getByRole("button", { name: "Tasks & Workload" }));
+    assert.ok(
+      !screen.queryByRole("row", { name: `Open ${prefix} release` }),
+      "Other business task must not appear after switching",
+    );
+    const originalBusiness = await db.business.findFirstOrThrow({
+      where: { name: "America’s Tax Doctor" },
+    });
+    await user.selectOptions(
+      screen.getByLabelText("Business workspace"),
+      originalBusiness.id,
+    );
+    await screen.findByRole("heading", { name: "Technology, in focus." });
+    await user.click(screen.getByRole("button", { name: "Tasks & Workload" }));
+    await screen.findByRole("row", { name: `Open ${prefix} release` });
+  } finally {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    dom.window.close();
+    const ids = (
+      await db.task.findMany({
+        where: { title: { startsWith: prefix } },
+        select: { id: true },
+      })
+    ).map((x) => x.id);
+    const contacts = await db.contact.findMany({
+      where: { name: { startsWith: prefix } },
+      select: { id: true },
+    });
+    await db.audit.deleteMany({
+      where: { entityId: { in: contacts.map((c) => c.id) } },
+    });
+    await db.contact.deleteMany({
+      where: { id: { in: contacts.map((c) => c.id) } },
+    });
+    await db.task.deleteMany({ where: { id: { in: ids } } });
+    await db.notification.deleteMany({
+      where: { title: { contains: prefix } },
+    });
+    await db.audit.deleteMany({ where: { entityId: { in: ids } } });
+    if (createdBusinessId) {
+      await db.audit.deleteMany({ where: { businessId: createdBusinessId } });
+      await db.business.delete({ where: { id: createdBusinessId } });
+    }
+    await db.$disconnect();
+  }
+});

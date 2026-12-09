@@ -1,0 +1,132 @@
+# BizCore
+
+A Next.js / TypeScript business workspace backed by PostgreSQL and Prisma ORM. The five supplied HTML prototypes informed the navigation and domain forms; their isolated browser storage and mock metrics have been replaced with shared server data.
+
+## Run locally
+
+Requirements: Node.js 22.12+ and PostgreSQL 18 (or Docker).
+
+```sh
+npm ci
+cp .env.example .env
+bash scripts/database.sh start
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Open http://127.0.0.1:3000. The local PostgreSQL cluster lives in `.local/postgres`, listens only on `127.0.0.1:54329`, and is independent of any other PostgreSQL installation. The shell script uses local trust authentication, suitable only for this isolated development setup. Adjust the username in `DATABASE_URL` when using a different OS account. Stop the database with `bash scripts/database.sh stop`.
+
+Docker alternative: stop the local cluster first, set `POSTGRES_PASSWORD`, run `docker compose up -d`, and use `postgresql://bizcore:YOUR_PASSWORD@127.0.0.1:54329/bizcore?schema=public` in `.env`. Then migrate and seed.
+
+For a production build: `npm run build` followed by `npm start`. A persistent PostgreSQL connection is required at runtime.
+
+## Local test accounts
+
+All seven accounts initially use **`BizCore-Test-2026!`** (configured through `SEED_PASSWORD`). Change passwords in Settings when needed. The seed is idempotent: it does not reset an existing account or overwrite its password.
+
+| Email                    | Role               | Home center |
+| ------------------------ | ------------------ | ----------- |
+| executive@bizcore.local  | Executive          | Executive   |
+| operations@bizcore.local | Operations manager | Operations  |
+| technology@bizcore.local | Technology lead    | Technology  |
+| marketing@bizcore.local  | Marketing lead     | Marketing   |
+| hr@bizcore.local         | HR manager         | HR          |
+| finance@bizcore.local    | Finance manager    | Finance     |
+| member@bizcore.local     | Team member        | Technology  |
+
+The names are local testing identities. Seeded businesses come from the prototypes. No operational tasks, payroll payments, analytics, or performance outcomes are fabricated. All dashboard counts are calculated from saved data.
+
+## Connected workflows
+
+- **Identity and access:** scrypt password hashes, opaque server sessions with hashed tokens, HttpOnly / SameSite cookies, 24-hour expiry, login throttling, disabled-account enforcement, session revocation after account changes, and server-side authorization on every request.
+- **Executive:** visibility into all centers, team creation and role management, task assignment and acceptance, business directory management, approvals, strategy, finance records, project records, and reports. The executive overview aggregates tasks across all centers.
+- **Operations:** coordinates work across Operations, Technology, and Marketing; cannot access HR or executive records. Includes business operations, service delivery, SOPs, meetings, training, and risk registers.
+- **Technology:** product portfolio, sprints, releases, bugs/incidents, documentation, and infrastructure registers, plus team assignments and workload.
+- **Marketing:** brands, campaigns, content, advertising, partners, creative asset links, and measured analytics records.
+- **HR:** team directory and individual-contributor provisioning, recruitment records, workforce schedules/leave/attendance, compensation and payroll calculations, performance reviews, and policies. HR records identify the employee separately from the accountable HR owner. Gross pay is calculated from rate × hours. Leadership role changes require the executive.
+- **Individual contributors:** see their assigned or self-created tasks and their own center records. They can post task updates, provide evidence, track time, submit for review, and communicate across teams. They cannot reassign a manager's task, change its scope, or accept their own delivery.
+- **Approvals:** a record submission locks the source record, reaches the selected executive, and writes the decision back to the source. Decisions require rationale and notify the requester. Approved records remain locked; rejected records may be revised and resubmitted.
+- **Communication:** task discussions, notifications, and private team messages with read receipts share database identities. The client refreshes shared state every 12 seconds and immediately after its own writes.
+- **Tracking:** task lists, status boards, estimates vs weekly capacity, due-date calendars, actual start/stop timers, task completion reports, CSV export, and a server-recorded activity register.
+- **Consistency:** task and record versions reject stale edits. Approval decisions are transactional and cannot be applied twice. Records can be archived and restored instead of deleted.
+
+## Test a cross-role workflow
+
+1. Sign in as executive and create a Technology assignment for Alex Davis. Add an outcome, target date, priority, and estimate.
+2. Use another browser profile to sign in as `member@bizcore.local`. The assignment and notification appear there. Open the task, post an update, and use the timer.
+3. Update the assignment to **In review** with an evidence URL. The executive receives a notification and can **Accept delivery**.
+4. Sign in as marketing, create a campaign with a budget and target, and use **Request approval**. The record becomes locked.
+5. As executive, review Approvals and approve or reject with a rationale. The marketing source record updates and the requester receives a notification.
+6. Send a team message to another role. The recipient can reply and mark it read. The sender sees the read receipt.
+7. As HR, record a payroll calculation for an employee. Technology and Marketing cannot read it, including by calling the API directly.
+
+## Verification
+
+Start the application and PostgreSQL, then run:
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+The API suite covers all seven logins, cross-role task assignment, notification delivery, unauthorized reads/writes, reassignment restrictions, stale updates, discussions, time tracking, delivery review/acceptance, confidential HR records, approval locks and decisions, private messaging/read receipts, team account lifecycle, field validation in every center module, cross-origin requests, and audit metadata.
+
+The DOM component integration test exercises actual rendered forms against the running API: executive login → assignment to employee → employee review submission → executive delivery acceptance → HR form access. Tests create clearly identified temporary records and remove their own records afterward. They do not reset the database. Use a dedicated development database. `TEST_BASE_URL` configures the API test server; interface tests target port 3000.
+
+Browser-based visual acceptance has not been completed because the computer-use browser host was unavailable in this environment. Component tests do not validate pixel layout.
+
+## Integration boundaries
+
+Internal role communication is implemented. External social publishing, ad account synchronization, bank/payroll transfers, external email delivery, cloud calendar synchronization, and third-party accounting are **not connected**. Generic service evidence supports authenticated private uploads persisted in PostgreSQL (up to 3 MB per file). Corresponding external-service forms record plans, calculations, references, and externally hosted creative assets; they do not pretend to publish content, transfer money, send email, or import live metrics. Payroll calculations exclude tax, deductions, overtime rules, and disbursement. Recruitment records do not automatically create employees; provision users through Team.
+
+This is a locally runnable operational implementation, not a claim that every specialized production requirement in the reference packages is implemented. Production rollout needs real organization policies, provider credentials and integration choices, hardened database credentials, HTTPS, backups, a deployment target, and removal or rotation of local testing accounts. Executives own separate business portfolios; explicit per-business memberships isolate staff and operational data. The reference businesses belong to the local executive account. There is no public SaaS signup or billing system.
+
+## Structure
+
+- `app/page.tsx` — role-aware application UI and center forms
+- `app/api/[...path]/route.ts` — authenticated HTTP API
+- `lib/service.ts` — authorization, validation, and workflows
+- `lib/config.ts` — role policy and center field schemas
+- `lib/db.ts` — Prisma PostgreSQL adapter
+- `prisma/schema.prisma` and `prisma/migrations/` — database schema and versioned migrations
+- `prisma/seed.ts` — local identities and reference business directory
+- `tests/` — API and rendered component acceptance tests
+
+Framework conventions follow the [Next.js App Router documentation](https://nextjs.org/docs/app/getting-started/installation).
+
+## Revisions from recent meetings
+
+The [December 9 revision review](docs/revision-review-2026-12-09.md) maps the Circleback decisions from November 25–December 9 to the specific gaps implemented. Business Doctor is excluded per the user's instruction.
+
+New shared capabilities include a business-scoped CRM, private service evidence, generic reusable workflows, marketing creative review/scheduling/publication records, an influencer register, Finance invoice reconciliation and commission records, executive-controlled multi-center grants, standalone attendance, weekly delivery snapshots, and a 1/6/12-month planning horizon. Nicole's local testing account can switch between Marketing and Finance; the Finance tester uses `finance@bizcore.local` with the same initial testing password.
+
+After pulling the changes, run `npm run db:migrate`, `npm run db:seed`, and restart the Next.js server so it loads the regenerated Prisma client. The seed adds no client cases, workflow definitions, or financial transactions. Existing creator records migrate to Influencer Marketing. Existing accounts retain their passwords.
+
+Provider configuration and status-event schemas are documented in [integrations.md](docs/integrations.md). No live external service is configured. `npm run test:revisions` checks the added workflows, and `npm test` runs the regression, revision, and rendered-interface suites.
+
+## Business workspaces and team access
+
+Use the **Business workspace** selector above the center selector to switch between authorized businesses. Every business has its own team and operational records. A role or center grant in one business does not carry into another.
+
+As the business owner:
+
+1. Create a business under **Settings → Add business**. New executives without a business see a first-workspace setup screen.
+2. Select the business and open **Team**. **Add team member** creates an account with access to that business only.
+3. To give an existing person access to another business, select that business, open **Team → Business access & team roles**, and enter the person's exact account email. Choose their role, home center, and any additional centers for this business.
+4. Use **Edit access**, **Revoke**, or **Restore** in that panel to manage that membership. Revocation takes effect on subsequent API requests even with an existing session, stops active clocks/timers for that business, and leaves other memberships and historical records intact.
+
+The local test accounts all have explicit America's Tax Doctor memberships. Operations, Technology, and the individual contributor also belong to JETER Technologies, so the two workspaces have different teams. The local executive owns the seven reference businesses. Seeding never reactivates revoked memberships or overwrites their roles. No membership is inferred merely from working for the same executive.
+
+Assignments, records, CRM, workflows, files, approvals, messages, notifications, finance, attendance, audit history, and weekly reports are scoped on the server to the selected business. Users cannot move an existing record between workspaces or assign work to someone outside that business. Staff with no active business membership see an access-request explanation rather than operational data. Existing-account credentials remain controlled by the account's managing executive; membership access is controlled by each business owner.
+
+The [business workspace notes](docs/business-workspaces.md) describe API scoping, migration behavior, and isolation testing. Run `npm run test:businesses` for the cross-business acceptance suite.
+
+## America’s Tax Doctor overview
+
+The business owner can connect ATD in **Settings** and open **Executive → ATD Operations** to monitor clients, onboarding, applications, and return status. Connections use encrypted scoped tokens and separate business mappings. No sample ATD records are shown when disconnected. See [ATD setup and security](docs/atd-integration.md) for production configuration, refresh jobs, and live verification. Run `npm run test:atd` for the local bridge contract suite.
+
+## Deployment pipeline
+
+The [deployment guide](docs/deployment.md) describes the separate `staging` and `main` Vercel deployments, isolated PostgreSQL databases, staging test users, production bootstrap, CI checks, and promotion process. Local secrets and deployment credentials remain excluded from Git.
