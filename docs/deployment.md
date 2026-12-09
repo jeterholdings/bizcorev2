@@ -7,7 +7,7 @@ This repository uses the Vercel account admin@americastaxdr.com and the Jeter Ho
 | `staging` | `bizcorev2-staging` | `APP_ENV=staging` | `bizcorev2-staging-db` |
 | `main` | `bizcorev2` | `APP_ENV=production` | `bizcorev2-production-db` |
 
-Each project uses Vercel's production slot for its own persistent URL. This does not make the staging application a production environment: the databases, encryption keys, passwords, and `APP_ENV` differ. Other Git branches do not receive database credentials. Their builds are ignored.
+Each project uses Vercel's production slot for its own persistent URL. This does not make the staging application a production environment: the databases, encryption keys, passwords, and `APP_ENV` differ. Other Git branches do not receive database credentials. Their builds are ignored. A non-sensitive `BIZCORE_DEPLOY_ENABLED=true` flag exists only in each project’s production slot; the Ignored Build Step is `[ "$BIZCORE_DEPLOY_ENABLED" != "true" ]`. No system-variable exposure is required.
 
 Vercel's Git integration deploys pushes to each project's configured branch. `npm run vercel-build` verifies environment configuration, generates Prisma Client, typechecks, applies committed migrations, seeds only staging when explicitly enabled, and builds Next.js. No database reset or destructive push is used. Failed builds are not promoted. Database migrations are not automatically rolled back with an application rollback; use compatible migrations and restore from provider backups when necessary.
 
