@@ -17,6 +17,8 @@ GitHub Actions verifies pushes and pull requests for both branches using Postgre
 
 The idempotent seed creates the same seven testing identities and reference businesses as local development. It does not clone local sessions, operational records, private evidence, or external integration tokens. A fresh generated password is stored outside Git in `.local/deploy/access.md`. Vercel authentication protects staging. Keep `SEED_STAGING=true` only while these accounts are needed; seeding does not reset existing passwords.
 
+When `SEED_STAGING=true`, the sign-in page offers one-click access to the seven test accounts through the server's `SEED_PASSWORD`. The shortcuts are available to visitors who can already open the staging deployment. An account's shortcut stops working if its password changes. Production requires regular sign-in.
+
 ## Production
 
 Production does not run the testing seed. Provision the initial owner once using `npm run db:bootstrap` with its own production `DATABASE_URL`, `BOOTSTRAP_EMAIL`, and a strong `BOOTSTRAP_PASSWORD`. The bootstrap refuses to replace an existing account's credentials. It creates an owner and one workspace; additional businesses and users are managed in the application. Credentials must never be committed.

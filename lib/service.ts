@@ -20,12 +20,15 @@ import {
   modules,
   moduleFields,
   taskStatuses,
+  socialPlatforms,
 } from "./config";
 import { hashPassword, verifyPassword, sessionHash } from "./password";
 import { randomBytes } from "node:crypto";
 import type { User, Prisma } from "@prisma/client";
 import { HttpError } from "./errors";
 export { HttpError } from "./errors";
+import { planningMutation } from "./planning";
+import { marketingEmailSnapshot, marketingMutation } from "./marketing-email";
 import { revisionSnapshot, revisionMutation } from "./revisions";
 const fail = (status: number, message: string): never => {
   throw new HttpError(status, message);
@@ -157,6 +160,9 @@ export async function snapshot(u: User) {
     notifications,
     timeEntries,
     activity,
+    revisions,
+    email,
+    scheduleSeries,
   ] = await Promise.all([
     db.user.findMany({
       where: {
@@ -230,9 +236,17 @@ export async function snapshot(u: User) {
       orderBy: { createdAt: "desc" },
       take: 150,
     }),
+    revisionSnapshot(u),
+    marketingEmailSnapshot(u),
+    db.scheduleSeries.findMany({
+      where: { businessId: selected },
+      orderBy: [{ startsOn: "asc" }, { title: "asc" }],
+    }),
   ]);
   return {
-    ...(await revisionSnapshot(u)),
+    ...revisions,
+    ...email,
+    scheduleSeries,
     user: publicUser(u),
     users: await Promise.all(
       users.map(async (person) => {
@@ -315,6 +329,9 @@ export async function mutate(
   }
   await assertMutationScope(u, action, b);
   if (action === "memberships") return manageMembership(u, b);
+  if (action.startsWith("email-")) return marketingMutation(u, action, b);
+  if (action.startsWith("calendar-") || action === "backlog-import")
+    return planningMutation(u, action, b);
   if (action === "tasks") {
     const existing = b.id
       ? await db.task.findUnique({ where: { id: String(b.id) } })
@@ -466,7 +483,64 @@ export async function mutate(
       if (f.required && (v === undefined || v === ""))
         fail(400, `${f.label} is required`);
       if (v === undefined || v === "") continue;
-      if (f.type === "user") {
+      if (f.linkedModule) {
+        const linked = await db.record.findFirst({
+          where: {
+            id: text(v, f.label, 200),
+            businessId: businessId(),
+            module: f.linkedModule,
+            archived: false,
+          },
+        });
+        if (!linked)
+          fail(
+            400,
+            `Select a valid ${f.label.toLowerCase()} in this workspace`,
+          );
+        fields[f.key] = linked!.id;
+        if (f.key === "plan") {
+          const plan = linked!.fields as Record<string, string>;
+          const before = (r?.fields ?? {}) as Record<string, string>;
+          const plannedDay = String(
+            raw.plannedOn || raw.scheduledAt || "",
+          ).slice(0, 10);
+          if (!plannedDay || plannedDay < plan.start || plannedDay > plan.end)
+            fail(400, "Choose a publication date within the content plan");
+          if (
+            ["In review", "Approved"].includes(linked!.status) &&
+            (before.plan !== linked!.id ||
+              before.scheduledAt !== raw.scheduledAt ||
+              before.plannedOn !== raw.plannedOn ||
+              r?.title !== b.title ||
+              Boolean(b.archived))
+          )
+            fail(
+              409,
+              "Reopen the content plan before changing its dates or entries",
+            );
+        }
+      } else if (f.type === "platforms") {
+        const platforms = [
+          ...new Set(
+            Array.isArray(v)
+              ? v
+              : String(v)
+                  .split(",")
+                  .map((item) => item.trim()),
+          ),
+        ];
+        if (
+          platforms.some(
+            (platform) =>
+              typeof platform !== "string" ||
+              !socialPlatforms.includes(
+                platform as (typeof socialPlatforms)[number],
+              ),
+          )
+        )
+          fail(400, "Choose supported social platforms");
+        fields[f.key] = platforms.join(", ");
+      } else if (f.type === "user") {
         fields[f.key] = (await owner(v)).id;
       } else if (f.type === "number") {
         const n = numeric(v);
@@ -493,6 +567,47 @@ export async function mutate(
       new Date(fields.end) < new Date(fields.start)
     )
       fail(400, "End must be after start");
+    if (module === "Content Studio") {
+      const before = (r?.fields ?? {}) as Record<string, unknown>;
+      if (before.plan && before.plan !== fields.plan) {
+        const oldPlan = await db.record.findFirst({
+          where: {
+            id: String(before.plan),
+            businessId: businessId(),
+            module: "Content Plans",
+          },
+        });
+        if (oldPlan && ["In review", "Approved"].includes(oldPlan.status))
+          fail(
+            409,
+            "Reopen the original content plan before removing this item",
+          );
+      }
+      if (
+        (fields.plannedOn || fields.scheduledAt) &&
+        fields.expiresOn &&
+        String(fields.plannedOn || fields.scheduledAt).slice(0, 10) >
+          String(fields.expiresOn)
+      )
+        fail(400, "Publication must be scheduled before content expires");
+    }
+    if (
+      module === "Creator Deliverables" &&
+      Number(fields.paid) > 0 &&
+      !fields.paymentReference
+    )
+      fail(400, "Add a payment reference for the recorded amount");
+    if (
+      module === "Influencer Marketing" &&
+      fields.perMonth !== undefined &&
+      !Number.isInteger(fields.perMonth)
+    )
+      fail(400, "Deliverables per month must be a whole number");
+    if (
+      ["Email Campaigns", "Email Templates"].includes(module) &&
+      Boolean(fields.cta) !== Boolean(fields.ctaUrl)
+    )
+      fail(400, "Enter both the button label and URL");
     if (module === "Payroll & Compensation")
       fields.grossPay = Number(fields.rate ?? 0) * Number(fields.hours ?? 0);
     const status = String(b.status ?? "Draft");
@@ -510,16 +625,87 @@ export async function mutate(
       fields: fields as Prisma.InputJsonValue,
       archived: Boolean(b.archived),
     };
-    let result;
-    if (r) {
-      const updated = await db.record.updateMany({
+    const result = await db.$transaction(async (tx) => {
+      const previous = (r?.fields ?? {}) as Record<string, unknown>;
+      const planChanged =
+        module === "Content Studio" &&
+        (fields.plan !== previous.plan ||
+          fields.scheduledAt !== previous.scheduledAt ||
+          fields.plannedOn !== previous.plannedOn ||
+          data.title !== r?.title ||
+          data.archived !== r?.archived ||
+          fields.platforms !== previous.platforms ||
+          fields.channel !== previous.channel);
+      if (planChanged) {
+        const ids = [
+          ...new Set(
+            [previous.plan, fields.plan].filter(
+              (id): id is string => typeof id === "string" && !!id,
+            ),
+          ),
+        ].sort();
+        for (const id of ids) {
+          const where = {
+            id,
+            businessId: businessId(),
+            module: "Content Plans",
+            archived: false,
+          };
+          const touched = await tx.record.updateMany({
+            where: { ...where, status: { notIn: ["In review", "Approved"] } },
+            data: { version: { increment: 1 } },
+          });
+          if (!touched.count)
+            fail(
+              409,
+              "Reopen the content plan before changing its schedule or entries",
+            );
+          if (id === fields.plan) {
+            const current = await tx.record.findFirstOrThrow({ where });
+            const range = current.fields as Record<string, string>;
+            const day = String(
+              fields.plannedOn || fields.scheduledAt || "",
+            ).slice(0, 10);
+            if (!day || day < range.start || day > range.end)
+              fail(400, "Choose a publication date within the content plan");
+          }
+        }
+      }
+      if (!r) return tx.record.create({ data: { ...data, creatorId: u.id } });
+      const updated = await tx.record.updateMany({
         where: { id: r.id, version: Number(b.version) },
         data: { ...data, version: { increment: 1 } },
       });
       if (!updated.count) fail(409, "Record changed. Refresh and try again.");
-      result = await db.record.findUniqueOrThrow({ where: { id: r.id } });
-    } else
-      result = await db.record.create({ data: { ...data, creatorId: u.id } });
+      if (module === "Content Plans") {
+        const entries = await tx.record.findMany({
+          where: {
+            module: "Content Studio",
+            businessId: businessId(),
+            archived: false,
+            fields: { path: ["plan"], equals: r.id },
+          },
+          select: { fields: true },
+        });
+        if (
+          entries.some((entry) => {
+            const details = entry.fields as Record<string, string>;
+            const day = String(
+              details.plannedOn ||
+                details.plannedAt ||
+                details.scheduledAt ||
+                "",
+            ).slice(0, 10);
+            return day < String(fields.start) || day > String(fields.end);
+          })
+        )
+          fail(
+            400,
+            "Move posts into the new date range before changing this plan",
+          );
+      }
+      return tx.record.findUniqueOrThrow({ where: { id: r.id } });
+    });
     await audit(
       u,
       r ? "Record updated" : "Record created",
@@ -551,6 +737,24 @@ export async function mutate(
         (r?.center === "Marketing" && approver.role === "OPERATIONS_MANAGER"),
       "Only the executive or marketing operations reviewer can approve this record",
     );
+    const fields = (r?.fields ?? {}) as Record<string, unknown>;
+    if (
+      r?.module === "Influencer Marketing" &&
+      fields.rate === undefined &&
+      fields.fee === undefined
+    )
+      fail(400, "Enter the proposed creator rate before requesting approval");
+    if (r?.module === "Email Campaigns" && approver.role !== "EXECUTIVE")
+      fail(400, "Email campaigns require executive approval");
+    if (
+      r?.module === "Content Studio" &&
+      fields.reviewStage === "Finished creative" &&
+      (!fields.cta || !fields.leadMagnet)
+    )
+      fail(
+        400,
+        "Add the call to action and lead magnet before requesting creative approval",
+      );
     requireThat(approver.id !== u.id, "Choose a different reviewer");
     const result = await db.$transaction(async (tx) => {
       if (r) {
@@ -564,10 +768,52 @@ export async function mutate(
         });
         if (!lock.count) fail(409, "Record changed. Refresh and try again.");
       }
+      let description = text(b.description, "Request details");
+      if (r?.module === "Content Plans") {
+        const entries = await tx.record.findMany({
+          where: {
+            businessId: businessId(),
+            module: "Content Studio",
+            archived: false,
+            fields: { path: ["plan"], equals: r.id },
+          },
+          orderBy: { title: "asc" },
+        });
+        if (!entries.length)
+          fail(400, "Add at least one dated draft to this plan");
+        const days = entries
+          .map((entry) => ({
+            title: entry.title,
+            fields: entry.fields as Record<string, string>,
+          }))
+          .sort((a, b) =>
+            String(
+              a.fields.plannedOn ||
+                a.fields.plannedAt ||
+                a.fields.scheduledAt ||
+                "",
+            ).localeCompare(
+              String(
+                b.fields.plannedOn ||
+                  b.fields.plannedAt ||
+                  b.fields.scheduledAt ||
+                  "",
+              ),
+            ),
+          );
+        description +=
+          "\n\n" +
+          days
+            .map(
+              ({ title, fields }) =>
+                `${String(fields.plannedOn || fields.plannedAt || fields.scheduledAt || "").slice(0, 10)} · ${fields.platforms || fields.channel || "Channel pending"} · ${title}`,
+            )
+            .join("\n");
+      }
       return tx.approval.create({
         data: {
           title: text(b.title, "Title", 200),
-          description: text(b.description, "Request details"),
+          description,
           requesterId: u.id,
           approverId: approver.id,
           recordId: r?.id,
@@ -605,11 +851,37 @@ export async function mutate(
         },
       });
       if (!changed.count) fail(409, "This request was already decided");
-      if (a!.recordId)
-        await tx.record.update({
+      if (a!.recordId) {
+        const record = await tx.record.findUniqueOrThrow({
           where: { id: a!.recordId },
-          data: { status: String(b.status), version: { increment: 1 } },
         });
+        if (record.status !== "In review")
+          fail(409, "The source is no longer in review");
+        const fields = record.fields as Record<
+          string,
+          string | number | boolean
+        >;
+        if (
+          b.status === "Approved" &&
+          record.module === "Content Studio" &&
+          fields.reviewStage === "Finished creative"
+        ) {
+          if (
+            !fields.cta ||
+            !fields.leadMagnet ||
+            ![true, "on"].includes(b.ctaVerified as string | boolean)
+          )
+            fail(
+              400,
+              "Verify the call to action and lead-magnet link before approval",
+            );
+          fields.ctaVerified = true;
+        }
+        await tx.record.update({
+          where: { id: record.id },
+          data: { status: String(b.status), fields, version: { increment: 1 } },
+        });
+      }
     });
     await notify(a!.requesterId, `${a!.title}: ${b.status}. ${note}`);
     await audit(u, `Approval ${b.status}`, a!.id, "Executive", note);

@@ -1605,23 +1605,26 @@ tbody tr[tabindex]:hover {
   font-size: 12px;
   padding: 12px 15px;
 }
-.test-info {
+.demo-sign-in {
   border-top: 1px solid var(--border);
-  margin-top: 35px;
-  padding-top: 20px;
+  margin-top: 24px;
+  padding-top: 14px;
 }
-.test-info b {
-  font-size: 11px;
+.demo-sign-in h3 {
+  font-size: 12px;
+  margin: 0 0 8px;
 }
-.test-info p {
-  font-size: 10px;
-  margin: 8px 0;
+.demo-sign-in-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 300px;
 }
-.test-info small {
-  font-size: 9px;
-}
-.test-info strong {
-  color: #6b8f7e;
+.demo-sign-in-buttons button {
+  min-height: 34px;
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 1.2;
 }
 .field {
   display: flex;
@@ -1650,24 +1653,34 @@ tbody tr[tabindex]:hover {
 .overlay {
   position: fixed;
   inset: 0;
-  background: #102b37a0;
-  backdrop-filter: blur(4px);
+  background: #102b3759;
   z-index: 100;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 25px;
+  justify-content: flex-end;
 }
 .modal {
   background: #fff;
-  border-radius: 13px;
-  border: 1px solid #d6e3db;
-  box-shadow: 0 30px 90px #06241d55;
-  max-width: 650px;
-  width: 100%;
-  max-height: 92vh;
+  border-left: 1px solid var(--border);
+  box-shadow: -18px 0 60px #06241d35;
+  width: min(670px, 100%);
+  height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   outline: 0;
+  animation: side-panel-in 180ms ease-out;
+}
+@keyframes side-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    animation: none;
+  }
 }
 .modal > header {
   display: flex;
@@ -2446,13 +2459,6 @@ tbody tr[tabindex]:hover {
     font-size: 11px;
     margin-bottom: 20px;
   }
-  .overlay {
-    padding: 12px;
-    align-items: center;
-  }
-  .modal {
-    max-height: 94vh;
-  }
   .modal > header {
     padding: 18px 20px;
   }
@@ -2611,29 +2617,7 @@ tbody tr[tabindex]:hover {
   padding: 16px;
   border-radius: 6px;
 }
-.revision-editor {
-  position: fixed;
-  z-index: 90;
-  right: 20px;
-  top: 90px;
-  max-height: calc(100vh - 120px);
-  overflow: auto;
-  width: min(600px, calc(100vw - 40px));
-  box-shadow: 0 25px 70px #123b3655;
-  border: 1px solid #a3c4af;
-}
-.revision-editor > form {
-  margin-top: 23px;
-}
-.revision-editor .field > input,
-.revision-editor .field > textarea,
-.revision-editor .field > select {
-  font-size: 12px;
-}
-.revision-editor .form-help {
-  font-size: 10px;
-  color: #83998b;
-}
+
 .invoice-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -2820,12 +2804,7 @@ tbody tr[tabindex]:hover {
     grid-template-columns: 1fr;
     padding: 16px;
   }
-  .revision-editor {
-    top: 65px;
-    right: 12px;
-    width: calc(100vw - 24px);
-    max-height: calc(100vh - 80px);
-  }
+
   .revision-workspace .inset {
     margin: 0 15px 15px;
   }
@@ -3063,4 +3042,95 @@ tbody tr[tabindex]:hover {
   .atd-console .padded {
     padding: 20px;
   }
+}
+
+.marketing-panel {
+  min-width: 0;
+}
+.marketing-panel .panel-heading,
+.planner-toolbar {
+  flex-wrap: wrap;
+}
+.planner-toolbar .field {
+  margin: 0;
+}
+.planner-grid {
+  overflow-x: auto;
+}
+.planner-grid .calendar-day {
+  min-width: 74px;
+}
+.planner-grid .calendar-event small,
+.planning-event {
+  display: block;
+}
+.planning-event {
+  padding: 3px 5px;
+  margin: 2px 0;
+  color: #245144;
+  background: #eef6ef;
+}
+.day-add {
+  padding: 2px 8px;
+  min-height: 30px;
+}
+.creative-preview {
+  margin: 12px 0;
+}
+.creative-preview .media-preview {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.linked-records,
+.campaign-linked-item {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  margin: 10px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.email-metrics,
+.email-template-grid {
+  padding: 0 20px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.email-metrics > div {
+  display: grid;
+  padding: 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.email-metrics strong {
+  font-size: 22px;
+}
+.email-tabs {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.email-preview {
+  margin: 16px auto;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.email-preview-mobile {
+  max-width: 340px;
+}
+.email-cta {
+  display: inline-block;
+  color: white;
+  background: var(--green);
+  border-radius: 6px;
+  padding: 8px 12px;
 }

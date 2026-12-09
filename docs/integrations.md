@@ -1,6 +1,6 @@
 # BizCore integration contracts
 
-The application runs without external providers. No callback URLs or credentials are preconfigured. Pending status events are visible under **Finance → Integration Handoffs**. Never put taxpayer documents, SSNs, credentials, or bank account numbers in these payloads.
+External providers require deployment configuration. Callback URLs and credentials are supplied at runtime. Pending status events are visible under **Finance → Integration Handoffs**. Never put taxpayer documents, SSNs, credentials, or bank account numbers in these payloads.
 
 ## Incoming TaxCore invoice
 
@@ -56,3 +56,13 @@ No external callback was invoked during implementation. An actual TaxCore receiv
 ## Evidence storage
 
 Generic service evidence is saved as private PostgreSQL bytes, up to 3 MB per file. Allowed formats: PDF, PNG, JPEG, TXT, CSV, DOCX. Downloads enforce the same case permissions and use attachment disposition with no caching. The 3 MB limit fits Vercel function payload limits. Legacy local uploads remain readable on the original local machine. Malware scanning is required before accepting untrusted public uploads. Current upload endpoints require an authenticated internal operations user; there is no public intake endpoint.
+
+## Email marketing and workspace jobs
+
+Set `BIZCORE_EMAIL_API_KEY`, `BIZCORE_EMAIL_FROM`, `BIZCORE_EMAIL_FOOTER`, and `BIZCORE_EMAIL_ORIGIN` for the deployment. The origin must be a public HTTPS application origin that can serve unsubscribe requests. Use a verified sender and a footer appropriate for that sender. BizCore submits delivery requests to Resend with a stable per-recipient idempotency key. An **Accepted** entry means the provider accepted the email, and does not indicate mailbox delivery. Delivery history stores the actual recipient, rendered subject and body, timestamps, and provider reference. Suppressions are applied both at queue time and before dispatch. [Resend Send Email](https://resend.com/docs/api-reference/emails/send-email) · [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys)
+
+Set `CRON_SECRET` to a secret of at least 24 characters. The authenticated `GET /api/workspace-jobs` processes up to ten due emails per call and creates one Thursday notification per workspace member with open work due that week. The deployment includes a daily 20:00 UTC run. For campaign scheduling and retries at finer granularity, run the same endpoint on a five-minute scheduler with `Authorization: Bearer <CRON_SECRET>`. **Process due deliveries** is also available inside Email Marketing. Jobs will stop retrying an ambiguous provider response before the provider's idempotency window expires and flag it for review.
+
+### TaxCore marketing audience
+
+For a one-time transfer, import a CSV with `name`, `email`, and `marketing_opt_in` in **Email Marketing → Audience**. For a connected sender, set `BIZCORE_TAXCORE_AUDIENCE_BUSINESS_ID` to the destination BizCore workspace and `BIZCORE_TAXCORE_AUDIENCE_SECRET` to a separate integration credential of at least 32 characters. `POST /api/integrations/taxcore-audience` accepts a JSON body of the form `{"contacts":[{"name":"Example Contact","email":"contact@example.test","marketingOptIn":true}]}` using that credential as a bearer token. The server picks the workspace. A sender in TaxCore must post the authorized audience to this endpoint. This contract only carries the fields needed for the audience and leaves tax documents and account data in TaxCore.

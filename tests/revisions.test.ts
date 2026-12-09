@@ -457,6 +457,8 @@ test("Meeting revisions: shared CRM, workflows, marketing governance, finance, a
             assetType: "Image",
             reviewStage: "Finished creative",
             hashtags: "#acceptance",
+            cta: "Review the checklist",
+            leadMagnet: "https://example.com/checklist",
           },
         });
         recordIds.push(content.id);
@@ -522,6 +524,7 @@ test("Meeting revisions: shared CRM, workflows, marketing governance, finance, a
           id: a.id,
           status: "Approved",
           decisionNote: "Creative approved",
+          ctaVerified: true,
         });
         content = (await ok("marketing", "workspace")).records.find(
           (r: { id: string }) => r.id === content.id,

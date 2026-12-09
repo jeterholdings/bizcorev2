@@ -16,6 +16,7 @@ async function api(role: string, path: string, body?: unknown) {
     headers: {
       "Content-Type": "application/json",
       Cookie: clients[role] ?? "",
+      ...(body ? { Origin: new URL(base).origin } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -38,6 +39,15 @@ test("Connected role workflows and server-side authorization", async (t) => {
   try {
     await t.test("unauthenticated data is rejected", async () => {
       assert.equal((await api("none", "workspace")).status, 401);
+    });
+    await t.test("demo sign-in only accepts test account IDs", async () => {
+      const r = await api("none", "demo-login", {
+        account: "executive@bizcore.local",
+        email: "executive@bizcore.local",
+        password: process.env.SEED_PASSWORD,
+      });
+      assert.equal(r.status, 404);
+      assert.equal(r.cookie, null);
     });
     await t.test("all seven local role accounts can sign in", async () => {
       for (const role of [
@@ -343,9 +353,19 @@ test("Connected role workflows and server-side authorization", async (t) => {
         for (const [center, sections] of Object.entries(modules)) {
           const role = accountByCenter[center],
             s = await ok(role, "workspace");
+          const recordIdsByModule = new Map<string, string>();
           for (const module of sections) {
             const fields: Record<string, unknown> = {};
             for (const f of moduleFields[module] ?? []) {
+              if (f.type === "platforms") {
+                fields[f.key] = ["Instagram", "Facebook"];
+                continue;
+              }
+              if (f.linkedModule) {
+                const linkedId = recordIdsByModule.get(f.linkedModule);
+                if (linkedId) fields[f.key] = linkedId;
+                continue;
+              }
               fields[f.key] =
                 f.options?.[0] ??
                 (f.type === "user"
@@ -375,6 +395,7 @@ test("Connected role workflows and server-side authorization", async (t) => {
               status: "Draft",
               fields,
             });
+            recordIdsByModule.set(module, r.id);
             assert.equal(r.module, module);
             assert.ok(r.id);
           }

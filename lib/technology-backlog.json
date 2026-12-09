@@ -1,0 +1,146 @@
+[
+  {
+    "reference": "TaxCore / Validate client portal and Smart Intake",
+    "title": "Validate client portal and Smart Intake",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore / Verify client migration and unified login",
+    "title": "Verify client migration and unified login",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore / Test refund tracker",
+    "title": "Test refund tracker",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Pro / Redesign Client Command Center",
+    "title": "Redesign Client Command Center",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Pro · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Pro / Finalize income, deductions and credits",
+    "title": "Finalize income, deductions and credits",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Pro · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Pro / Complete Business Profile layout",
+    "title": "Complete Business Profile layout",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Pro · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Pro / Define Real Estate Portfolio",
+    "title": "Define Real Estate Portfolio",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Pro · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Pro / Validate refund and commission visibility",
+    "title": "Validate refund and commission visibility",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Pro · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Pro / Assess Smart Compliance",
+    "title": "Assess Smart Compliance",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Pro · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Collective / Team profile cards",
+    "title": "Team profile cards",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Collective · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Collective / Leaderboard",
+    "title": "Leaderboard",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Collective · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "TaxCore Collective / All-team view",
+    "title": "All-team view",
+    "sourceOwner": "Ella",
+    "sourceStatus": "Verify",
+    "description": "TaxCore Collective · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "BizCore / Verify ATD integration",
+    "title": "Verify ATD integration",
+    "sourceOwner": "Ella / Tammy",
+    "sourceStatus": "Verify",
+    "description": "BizCore · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "BizCore / Review navigation and activity log",
+    "title": "Review navigation and activity log",
+    "sourceOwner": "Ella / Tammy",
+    "sourceStatus": "Verify",
+    "description": "BizCore · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "BizCore / Validate business data separation",
+    "title": "Validate business data separation",
+    "sourceOwner": "Ella / Tammy",
+    "sourceStatus": "Verify",
+    "description": "BizCore · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "Tax Doctor University / Confirm LMS readiness",
+    "title": "Confirm LMS readiness",
+    "sourceOwner": "Joty",
+    "sourceStatus": "Verify",
+    "description": "Tax Doctor University · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "Tax Doctor University / Review course upload workflow",
+    "title": "Review course upload workflow",
+    "sourceOwner": "Joty",
+    "sourceStatus": "Verify",
+    "description": "Tax Doctor University · Confirm assignment and status with lead",
+    "dueDate": ""
+  },
+  {
+    "reference": "Technology Center / Confirm architecture and implementation owner",
+    "title": "Confirm architecture and implementation owner",
+    "sourceOwner": "Unconfirmed",
+    "sourceStatus": "Verify",
+    "description": "Technology Center · Confirm assignment and status with lead",
+    "dueDate": ""
+  }
+]
