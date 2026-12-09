@@ -120,7 +120,7 @@ export async function assertMutationScope(
     }
   }
   if (
-    ["records", "content-publication", "content-schedule"].includes(action) &&
+    ["records", "content-publication", "content-schedule", "content-next-stage", "content-reopen-plan"].includes(action) &&
     b.id
   ) {
     const x = await db.record.findUnique({ where: { id: String(b.id) } });

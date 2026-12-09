@@ -58,6 +58,9 @@ model Business {
  contacts Contact[]
  workflowTemplates WorkflowTemplate[]
  invoices Invoice[]
+ marketingDeliveries MarketingDelivery[]
+ marketingSuppressions MarketingSuppression[]
+ scheduleSeries ScheduleSeries[]
  industry String
  description String @default("")
  createdAt DateTime @default(now())
@@ -74,6 +77,7 @@ model Task {
  priority String @default("Normal")
  dueDate DateTime?
  estimatedHours Float @default(0)
+ importReference String?
  evidence String @default("")
  delayReason String @default("")
  version Int @default(1)
@@ -85,6 +89,7 @@ model Task {
  business Business? @relation(fields: [businessId], references: [id])
  timeEntries TimeEntry[]
  notifications Notification[]
+ @@unique([businessId,importReference])
  @@index([center, assigneeId])
  @@index([creatorId])
 }
@@ -116,6 +121,7 @@ model Record {
  creator User @relation("RecordCreator", fields: [creatorId], references: [id])
  business Business? @relation(fields: [businessId], references: [id])
  approvals Approval[]
+ marketingDeliveries MarketingDelivery[]
  @@index([center, module])
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
@@ -162,6 +168,7 @@ model Notification {
  userId String
  title String
  taskId String?
+ reminderKey String? @unique
  readAt DateTime?
  createdAt DateTime @default(now())
 }
@@ -204,6 +211,8 @@ model Contact {
  email String
  phone String @default("")
  stage String @default("Lead")
+ marketingOptIn Boolean @default(false)
+ taxcoreAudience Boolean @default(false)
  source String @default("")
  ownerId String
  followUpAt DateTime?
@@ -364,4 +373,56 @@ model EvidenceContent {
  attachmentId String @id
  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
  bytes Bytes
+}
+
+model MarketingDelivery {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ campaignId String
+ campaign Record @relation(fields:[campaignId],references:[id],onDelete:Cascade)
+ contactId String?
+ email String
+ subject String
+ body String
+ previewText String @default("")
+ cta String @default("")
+ ctaUrl String @default("")
+ status String @default("Queued")
+ scheduledAt DateTime
+ attemptedAt DateTime?
+ leaseUntil DateTime?
+ providerId String?
+ sentAt DateTime?
+ error String @default("")
+ unsubscribeToken String @unique
+ createdAt DateTime @default(now())
+ @@unique([campaignId,email])
+ @@index([businessId,createdAt])
+ @@index([status,scheduledAt])
+}
+
+model MarketingSuppression {
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ email String
+ createdAt DateTime @default(now())
+ @@id([businessId,email])
+}
+
+model ScheduleSeries {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ title String
+ notes String @default("")
+ startsOn String
+ endsOn String?
+ frequency String
+ preparationDays Int @default(0)
+ sourceKey String?
+ version Int @default(1)
+ archived Boolean @default(false)
+ @@unique([businessId,sourceKey])
+ @@index([businessId,archived])
 }

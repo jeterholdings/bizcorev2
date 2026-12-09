@@ -23,6 +23,8 @@ For a production build: `npm run build` followed by `npm start`. A persistent Po
 
 ## Local test accounts
 
+In local development, choose a role under **Test accounts** on the sign-in page to open its workspace. Team Member is a separate role, and its test account belongs to Technology.
+
 All seven accounts initially use **`BizCore-Test-2026!`** (configured through `SEED_PASSWORD`). Change passwords in Settings when needed. The seed is idempotent: it does not reset an existing account or overwrite its password.
 
 | Email                    | Role               | Home center |
@@ -79,13 +81,13 @@ Browser-based visual acceptance has not been completed because the computer-use 
 
 ## Integration boundaries
 
-Internal role communication is implemented. External social publishing, ad account synchronization, bank/payroll transfers, external email delivery, cloud calendar synchronization, and third-party accounting are **not connected**. Generic service evidence supports authenticated private uploads persisted in PostgreSQL (up to 3 MB per file). Corresponding external-service forms record plans, calculations, references, and externally hosted creative assets; they do not pretend to publish content, transfer money, send email, or import live metrics. Payroll calculations exclude tax, deductions, overtime rules, and disbursement. Recruitment records do not automatically create employees; provision users through Team.
+Internal role communication is implemented. BizCore records social publishing and ad activity carried out in the external tools. Bank and payroll transfers, live calendar synchronization, and third-party accounting remain outside this app. See Marketing and planning below for email provider configuration and calendar imports. Generic service evidence supports authenticated private uploads persisted in PostgreSQL (up to 3 MB per file). Corresponding external-service forms record plans, calculations, references, and externally hosted creative assets; they do not pretend to publish content, transfer money, send email, or import live metrics. Payroll calculations exclude tax, deductions, overtime rules, and disbursement. Recruitment records do not automatically create employees; provision users through Team.
 
 This is a locally runnable operational implementation, not a claim that every specialized production requirement in the reference packages is implemented. Production rollout needs real organization policies, provider credentials and integration choices, hardened database credentials, HTTPS, backups, a deployment target, and removal or rotation of local testing accounts. Executives own separate business portfolios; explicit per-business memberships isolate staff and operational data. The reference businesses belong to the local executive account. There is no public SaaS signup or billing system.
 
 ## Structure
 
-- `app/page.tsx` — role-aware application UI and center forms
+- `app/workspace.tsx` — role-aware application UI and center forms
 - `app/api/[...path]/route.ts` — authenticated HTTP API
 - `lib/service.ts` — authorization, validation, and workflows
 - `lib/config.ts` — role policy and center field schemas
@@ -130,3 +132,13 @@ The business owner can connect ATD in **Settings** and open **Executive → ATD 
 ## Deployment pipeline
 
 The [deployment guide](docs/deployment.md) describes the separate `staging` and `main` Vercel deployments, isolated PostgreSQL databases, staging test users, production bootstrap, CI checks, and promotion process. Local secrets and deployment credentials remain excluded from Git.
+
+## Marketing and planning
+
+- **Marketing → Content Calendar** opens a Sunday-to-Saturday week, with a month view for longer planning. Draft more than one post per day, select multiple platforms, assign a content pillar, and save captions, hashtags, creative and design links, CTA, and expiry. Connect posts to a campaign or date-range plan. Submit the plan or an individual script or creative to an executive or Operations reviewer. For finished creative, the reviewer confirms the CTA and lead-magnet link before approving. Record social scheduling and publication after they happen in the external tool.
+- **Marketing → Campaign Studio / Influencer Marketing** opens related posts, brand assets, creator terms, deliverables, and recorded payments in the same side panel. Use the approval flow for creator rates.
+- **Marketing → Email Marketing** has campaigns, reusable templates, desktop and mobile previews, subscribed audiences, and per-recipient delivery history. Only an executive can approve and queue a campaign. A Marketing manager can send a preview to their own account address. Use the audience CSV import for TaxCore contacts. The optional scoped audience endpoint accepts contact name, email, and explicit marketing consent. See [integration setup](docs/integrations.md) for email delivery, TaxCore audience intake, and the scheduler.
+- **Operations → Cross-center Work** shows the assignments the operations manager is authorized to see. **Import Assignments** includes the Technology prototype’s 18 assignments with their source owner and status. Confirm the assignee before import, or load a CSV using the columns shown in the workspace. Reimporting the same source row skips duplicates.
+- **Calendar Planning** creates recurring dates with preparation deadlines and imports selected dates from an iCalendar export. Events appear in Work Calendar, Planning Horizon, and the Marketing calendar. The workspace job creates an in-app Thursday reminder for people with open assignments due that week.
+
+Run `npm run test:planning` with the app and the isolated test database running for the planning and Marketing acceptance flow. Set `BIZCORE_EMAIL_TEST_URL=http://127.0.0.1:3907/emails` on the local staging-mode application and the test process to exercise scheduled sending and unsubscribe against the test's loopback receiver.
