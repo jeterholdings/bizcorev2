@@ -602,7 +602,9 @@ export async function revisionMutation(
       return {};
     }
     if (
-      await db.attendance.findFirst({ where: { userId: u.id, endedAt: null } })
+      await db.attendance.findFirst({
+        where: { userId: u.id, businessId: businessId(), endedAt: null },
+      })
     )
       fail(409, "You are already clocked in");
     return db.attendance.create({

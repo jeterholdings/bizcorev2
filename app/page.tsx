@@ -311,6 +311,7 @@ export default function App() {
     [businessFilter, setBusinessFilter] = useState(""),
     [statusFilter, setStatusFilter] = useState(""),
     [view, setView] = useState("List"),
+    [profileId, setProfileId] = useState<string | null>(null),
     [mobile, setMobile] = useState(false);
   const [dialog, setDialog] = useState<{
       kind: string;
@@ -643,12 +644,27 @@ export default function App() {
     ["Approvals", "approval"],
     ["Inbox", "message"],
     ["Reports", "report"],
-    ["My Workday", "clock"],
+
     ...(data.isBusinessOwner && center === "Executive"
       ? [["ATD Operations", "grid"]]
       : []),
-    ...revisionPages(u, center).map((p) => [p, "file"]),
   ];
+  const taskPages = [
+    "Tasks & Workload",
+    ...["Sprint Planning", "Projects & Initiatives"].filter((p) =>
+      modules[center]?.includes(p),
+    ),
+    ...revisionPages(u, center).filter((p) =>
+      ["Weekly Delivery", "Planning Horizon"].includes(p),
+    ),
+  ];
+  const overviewPages = [
+    "Overview",
+    ...(modules[center] ?? []).filter((p) => !taskPages.includes(p)),
+    ...revisionPages(u, center).filter((p) => !taskPages.includes(p)),
+  ];
+  const clock = data.attendance.find((a) => a.userId === u.id && !a.endedAt);
+  const profile = data.users.find((p) => p.id === profileId);
   const headerTitles: Record<string, string> = {
     Overview:
       exec && center === "Executive"
@@ -701,7 +717,35 @@ export default function App() {
                   </div>
                 </td>
                 <td>
-                  <Badge value={t.status} />
+                  <select
+                    aria-label={`Status for ${t.title}`}
+                    value={t.status}
+                    disabled={
+                      busy || !(t.assigneeId === u.id || exec || manages(u))
+                    }
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      save(
+                        "tasks",
+                        { ...t, status: e.target.value },
+                        "Task status updated",
+                      )
+                    }
+                  >
+                    {taskStatuses
+                      .filter(
+                        (status) =>
+                          status !== "Done" ||
+                          t.status === "Done" ||
+                          (t.status === "In review" &&
+                            (exec ||
+                              (t.creatorId === u.id && t.assigneeId !== u.id))),
+                      )
+                      .map((status) => (
+                        <option key={status}>{status}</option>
+                      ))}
+                  </select>
                 </td>
                 <td className={overdue(t) ? "danger" : ""}>
                   {dateLabel(t.dueDate)}
@@ -796,11 +840,7 @@ export default function App() {
           </span>
         </label>
         <small className="nav-label">WORKSPACE</small>
-        <nav>
-          {navItems.map(([title, icon]) => navButton(title, icon))}
-          <small className="nav-label">{center.toUpperCase()} CENTER</small>
-          {modules[center]?.map((m) => navButton(m, "file"))}
-        </nav>
+        <nav>{navItems.map(([title, icon]) => navButton(title, icon))}</nav>
         <div className="sidebar-bottom">
           {navButton("Settings", "settings")}
           <div className="profile">
@@ -943,7 +983,28 @@ export default function App() {
               </button>
             </div>
           )}
-          {["My Workday", ...revisionPages(u, center)].includes(page) && (
+          {(overviewPages.includes(page) || taskPages.includes(page)) && (
+            <div
+              role="tablist"
+              className="tabs workspace-tabs"
+              aria-label="Workspace views"
+            >
+              {(taskPages.includes(page) ? taskPages : overviewPages).map(
+                (p) => (
+                  <button
+                    key={p}
+                    role="tab"
+                    aria-selected={page === p}
+                    className={page === p ? "active" : ""}
+                    onClick={() => navigate(p)}
+                  >
+                    {p}
+                  </button>
+                ),
+              )}
+            </div>
+          )}
+          {revisionPages(u, center).includes(page) && (
             <RevisionWorkspace
               key={`${center}-${page}`}
               data={data}
@@ -963,6 +1024,70 @@ export default function App() {
           )}
           {page === "Overview" && (
             <>
+              <section className="panel padded">
+                <div className="row between">
+                  <div>
+                    <h2>
+                      {clock ? "You’re clocked in" : "Ready to start your day?"}
+                    </h2>
+                    <p>
+                      {clock
+                        ? `Started ${new Date(clock.startedAt).toLocaleString()}`
+                        : "Clock in here, then choose what you’re working on."}
+                    </p>
+                  </div>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      save(
+                        "attendance",
+                        clock ? { stop: true, id: clock.id } : {},
+                        clock ? "Clocked out" : "Clocked in",
+                      )
+                    }
+                  >
+                    {clock ? "Clock out" : "Clock in"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setProfileId(u.id);
+                      navigate("Team");
+                    }}
+                  >
+                    My profile & attendance
+                  </button>
+                </div>
+                <div className="row between">
+                  <p>
+                    {activeTimer
+                      ? `Working on: ${data.tasks.find((t) => t.id === activeTimer.taskId)?.title ?? "Task"}`
+                      : "Choose a task below to track your work."}
+                  </p>
+                  {activeTimer && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        save(
+                          "time",
+                          { stop: true, id: activeTimer.id },
+                          "Timer stopped",
+                        )
+                      }
+                    >
+                      Stop task timer
+                    </button>
+                  )}
+                </div>
+                {taskTable(
+                  data.tasks.filter(
+                    (t) =>
+                      t.assigneeId === u.id &&
+                      !["Done", "Cancelled"].includes(t.status),
+                  ),
+                  true,
+                )}
+              </section>
               <section className="hero">
                 <div>
                   <span className="eyebrow">CLARITY AT EVERY LEVEL</span>
@@ -1062,7 +1187,7 @@ export default function App() {
                     </button>
                   </div>
                   {taskTable(
-                    [...openTasks]
+                    [...openTasks.filter((t) => t.assigneeId !== u.id)]
                       .sort((a, b) =>
                         (a.dueDate ?? "9999").localeCompare(
                           b.dueDate ?? "9999",
@@ -1310,6 +1435,59 @@ export default function App() {
           )}
           {page === "Team" && (
             <>
+              {profile && (
+                <section className="panel padded">
+                  <div className="row between">
+                    <div>
+                      <h2>{profile.name}</h2>
+                      <p>
+                        {profile.title} · {profile.email}
+                      </p>
+                    </div>
+                    <button onClick={() => setProfileId(null)}>
+                      Close profile
+                    </button>
+                  </div>
+                  <h3>Attendance history</h3>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Clock in</th>
+                          <th>Clock out</th>
+                          <th>Hours</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.attendance
+                          .filter((a) => a.userId === profile.id)
+                          .map((a) => (
+                            <tr key={a.id}>
+                              <td>{new Date(a.startedAt).toLocaleString()}</td>
+                              <td>
+                                {a.endedAt
+                                  ? new Date(a.endedAt).toLocaleString()
+                                  : "Clocked in"}
+                              </td>
+                              <td>
+                                {a.endedAt
+                                  ? (
+                                      (+new Date(a.endedAt) -
+                                        +new Date(a.startedAt)) /
+                                      3600000
+                                    ).toFixed(2)
+                                  : "In progress"}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!data.attendance.some((a) => a.userId === profile.id) && (
+                    <p>No attendance records available in this workspace.</p>
+                  )}
+                </section>
+              )}
               <BusinessAccess
                 key={data.activeBusinessId}
                 data={data}
@@ -1370,6 +1548,9 @@ export default function App() {
                         </div>
                         <small>{p.email}</small>
                         <div className="card-actions">
+                          <button onClick={() => setProfileId(p.id)}>
+                            View profile
+                          </button>
                           {p.id !== u.id && (
                             <button
                               onClick={() =>

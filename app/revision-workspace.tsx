@@ -148,8 +148,7 @@ export function RevisionWorkspace({
     </>
   );
   const activeContact = data.contacts.find((c) => c.id === selectedContact),
-    activeCase = data.serviceCases.find((c) => c.id === selectedCase),
-    clock = data.attendance.find((a) => a.userId === u.id && !a.endedAt);
+    activeCase = data.serviceCases.find((c) => c.id === selectedCase);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget),
@@ -763,74 +762,6 @@ export function RevisionWorkspace({
           ))}
           {!data.outbox.length && <p>No handoffs queued.</p>}
         </section>
-      )}
-      {page === "My Workday" && (
-        <>
-          <section className="panel padded">
-            <div className="row between">
-              <div>
-                <h2>{clock ? "You are clocked in" : "Start your workday"}</h2>
-                <p>
-                  {clock
-                    ? `Since ${date(clock.startedAt)}`
-                    : "Clock-in tracks attendance independently of task timers."}
-                </p>
-              </div>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  save(
-                    "attendance",
-                    clock ? { stop: true, id: clock.id } : {},
-                    clock ? "Clocked out" : "Clocked in",
-                  )
-                }
-              >
-                {clock ? "Clock out" : "Clock in"}
-              </button>
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Attendance history</h2>
-              <button
-                onClick={() => csv("bizcore-attendance.csv", data.attendance)}
-              >
-                Export
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Person</th>
-                    <th>Clock in</th>
-                    <th>Clock out</th>
-                    <th>Hours</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.attendance.map((a) => (
-                    <tr key={a.id}>
-                      <td>{person(a.userId)}</td>
-                      <td>{date(a.startedAt)}</td>
-                      <td>{a.endedAt ? date(a.endedAt) : "Clocked in"}</td>
-                      <td>
-                        {a.endedAt
-                          ? (
-                              (+new Date(a.endedAt) - +new Date(a.startedAt)) /
-                              3600000
-                            ).toFixed(2)
-                          : "In progress"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
       )}
       {page === "Weekly Delivery" && (
         <section className="panel">

@@ -170,7 +170,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     await user.selectOptions(screen.getByLabelText("Center"), "HR");
     await user.click(
-      screen.getByRole("button", { name: "Payroll & Compensation" }),
+      screen.getByRole("tab", { name: "Payroll & Compensation" }),
     );
     await user.click(screen.getByRole("button", { name: /New record/ }));
     dialog = screen.getByRole("dialog");
@@ -180,7 +180,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
     await user.selectOptions(screen.getByLabelText("Center"), "Marketing");
-    await user.click(screen.getByRole("button", { name: "Leads & Clients" }));
+    await user.click(screen.getByRole("tab", { name: "Leads & Clients" }));
     await user.click(
       screen.getByRole("button", { name: /Add lead \/ client/ }),
     );
@@ -202,7 +202,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await screen.findByRole("button", { name: `${prefix} contact` });
     await user.selectOptions(screen.getByLabelText("Center"), "Finance");
     await user.click(
-      screen.getByRole("button", { name: "Invoices & Reconciliation" }),
+      screen.getByRole("tab", { name: "Invoices & Reconciliation" }),
     );
     await user.click(
       screen.getByRole("button", { name: /Record incoming invoice/ }),
@@ -219,8 +219,15 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await user.click(
       within(dialog).getByRole("button", { name: "Close editor" }),
     );
-    await user.click(screen.getByRole("button", { name: "My Workday" }));
-    assert.ok(screen.getByRole("button", { name: "Clock in" }));
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(screen.getByRole("button", { name: "Clock in" }));
+    await screen.findByRole("button", { name: "Clock out" });
+    await user.click(screen.getByRole("button", { name: "Clock out" }));
+    await screen.findByRole("button", { name: "Clock in" });
+    await user.click(
+      screen.getByRole("button", { name: "My profile & attendance" }),
+    );
+    assert.ok(screen.getByRole("heading", { name: "Attendance history" }));
     await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: /Add business/ }));
     dialog = screen.getByRole("dialog");
