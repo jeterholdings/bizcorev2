@@ -19,6 +19,7 @@ export type Business = {
   description: string;
 };
 export type Task = {
+  importReference?: string | null;
   id: string;
   title: string;
   description: string;

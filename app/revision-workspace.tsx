@@ -1,4 +1,6 @@
 "use client";
+import { calendarDays, scheduleOccurrences } from "@/lib/schedule";
+import { SidePanel } from "./side-panel";
 import { useState, type ReactNode, type FormEvent } from "react";
 import {
   crmAccess,
@@ -26,7 +28,13 @@ export function revisionPages(u: Person, center: string) {
     ...(financeAccess(u) && ["Executive", "Finance"].includes(center)
       ? ["Invoices & Reconciliation", "Integration Handoffs"]
       : []),
-    ...(center === "Marketing" ? ["Content Calendar", "Marketing Tools"] : []),
+    ...(center === "Marketing"
+      ? [
+          "Content Calendar",
+          ...(manages(u) ? ["Email Marketing"] : []),
+          "Marketing Tools",
+        ]
+      : []),
     ...(isExecutive(u) || u.role === "OPERATIONS_MANAGER"
       ? ["Weekly Delivery", "Planning Horizon"]
       : []),
@@ -113,8 +121,7 @@ export function RevisionWorkspace({
   const u = data.user,
     contact = data.contacts.find((c) => c.id === editingId),
     template = data.workflowTemplates.find((t) => t.id === editingId),
-    invoice = data.invoices.find((i) => i.id === editingId),
-    content = data.records.find((r) => r.id === editingId);
+    invoice = data.invoices.find((i) => i.id === editingId);
   const person = (id: string) =>
       data.users.find((p) => p.id === id)?.name ?? "Former team member",
     brand = (id: string) =>
@@ -159,6 +166,7 @@ export function RevisionWorkspace({
       Object.assign(body, {
         id: contact?.id,
         version: contact?.version,
+        marketingOptIn: f.has("marketingOptIn"),
         archived: contact?.archived ?? false,
       });
     }
@@ -217,14 +225,6 @@ export function RevisionWorkspace({
     if (editor === "commission") {
       action = "commission-paid";
       Object.assign(body, { id: invoice!.id, version: invoice!.version });
-    }
-    if (editor === "schedule") {
-      action = "content-schedule";
-      Object.assign(body, { id: content!.id, version: content!.version });
-    }
-    if (editor === "publication") {
-      action = "content-publication";
-      Object.assign(body, { id: content!.id, version: content!.version });
     }
     if (editor === "report") action = "weekly-reports";
     const result = await save(action, body, "Shared workspace updated");
@@ -773,7 +773,7 @@ export function RevisionWorkspace({
           <div className="info inset">
             Weekly handoff: Thursday 5:00 pm America/Chicago. Friday reporting
             captures owners, outstanding work, delivery evidence, and recorded
-            delay reasons. No reminder emails are sent automatically.
+            delay reasons. Thursday reminders appear in the notification bell.
           </div>
           {data.weeklyReports.map((r) => (
             <article className="weekly-report" key={r.id}>
@@ -879,6 +879,12 @@ export function RevisionWorkspace({
                     "Meetings",
                   ].includes(r.module),
               );
+            const days = calendarDays(key).filter((day) => day.inMonth);
+            const events = scheduleOccurrences(
+              data.scheduleSeries,
+              days[0].date,
+              days[days.length - 1].date,
+            );
             return (
               <div className="horizon-month" key={key}>
                 <h3>
@@ -887,6 +893,17 @@ export function RevisionWorkspace({
                     year: "numeric",
                   })}
                 </h3>
+                {events.map((event) => (
+                  <div className="horizon-item" key={event.id}>
+                    <span>{event.day}</span>
+                    <b>{event.title}</b>
+                    <small>
+                      {event.preparation
+                        ? "Preparation deadline"
+                        : "Calendar event"}
+                    </small>
+                  </div>
+                ))}
                 {tasks.map((t) => (
                   <div key={t.id} className="horizon-item">
                     <span>{inputDate(t.dueDate)}</span>
@@ -905,7 +922,7 @@ export function RevisionWorkspace({
                     <Status value={r.status} />
                   </div>
                 ))}
-                {!tasks.length && !records.length && (
+                {!tasks.length && !records.length && !events.length && (
                   <p>No dated work scheduled.</p>
                 )}
               </div>
@@ -934,215 +951,25 @@ export function RevisionWorkspace({
           </div>
         </section>
       )}
-      {page === "Content Calendar" && (
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Content review and publication</h2>
-              <p>
-                Preview creative, captions, hashtags, lead magnets, and approval
-                status by brand.
-              </p>
-            </div>
-          </div>
-          {filterBar}
-          <div className="toolbar">
-            <select
-              aria-label="Publication filter"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="">All content</option>
-              {[
-                "Draft",
-                "In review",
-                "Rejected",
-                "Approved",
-                "Scheduled",
-                "Posted",
-              ].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            <small>
-              Posted status records publication completed in an external tool.
-            </small>
-          </div>
-          <div className="content-preview-grid">
-            {data.records
-              .filter(
-                (r) =>
-                  r.center === "Marketing" &&
-                  r.module === "Content Studio" &&
-                  !r.archived &&
-                  (!business || r.businessId === business) &&
-                  r.title.toLowerCase().includes(search.toLowerCase()) &&
-                  (!filter ||
-                    r.status === filter ||
-                    r.fields.publicationStatus === filter),
-              )
-              .sort((a, b) =>
-                String(a.fields.scheduledAt ?? a.dueDate ?? "").localeCompare(
-                  String(b.fields.scheduledAt ?? b.dueDate ?? ""),
-                ),
-              )
-              .map((r) => (
-                <article className="content-preview-card" key={r.id}>
-                  {r.fields.asset &&
-                  /^https?:\/\//.test(String(r.fields.asset)) ? (
-                    <div className="media-preview">
-                      {r.fields.assetType === "Video" ? (
-                        <video
-                          controls
-                          preload="metadata"
-                          src={String(r.fields.asset)}
-                        />
-                      ) : r.fields.assetType === "Image" ||
-                        !r.fields.assetType ? (
-                        <img
-                          src={String(r.fields.asset)}
-                          alt={r.title}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <a
-                          href={String(r.fields.asset)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open creative ↗
-                        </a>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="media-preview">
-                      <span>
-                        No asset linked ·{" "}
-                        {String(r.fields.reviewStage ?? "Creative")}
-                      </span>
-                    </div>
-                  )}
-                  <div className="padded">
-                    <div className="row between">
-                      <h3>{r.title}</h3>
-                      <Status
-                        value={
-                          r.status === "Rejected"
-                            ? "Revisions requested"
-                            : String(r.fields.publicationStatus ?? r.status)
-                        }
-                      />
-                    </div>
-                    <small>
-                      {brand(r.businessId ?? "")} ·{" "}
-                      {String(r.fields.channel ?? "")} ·{" "}
-                      {date(String(r.fields.scheduledAt ?? r.dueDate ?? ""))}
-                    </small>
-                    <p className="preserve">
-                      {String(r.fields.copy ?? r.description)}
-                    </p>
-                    <p>{String(r.fields.hashtags ?? "")}</p>
-                    <div className="row">
-                      {r.fields.editable && (
-                        <a
-                          href={String(r.fields.editable)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Edit design ↗
-                        </a>
-                      )}
-                      {r.fields.leadMagnet && (
-                        <a
-                          href={String(r.fields.leadMagnet)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Lead magnet ↗
-                        </a>
-                      )}
-                      {r.fields.published && (
-                        <a
-                          href={String(r.fields.published)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          View posted content ↗
-                        </a>
-                      )}
-                    </div>
-                    {r.status === "Approved" &&
-                      r.fields.reviewStage !== "Script" && (
-                        <div className="row">
-                          <button onClick={() => open("schedule", r.id)}>
-                            Record schedule
-                          </button>
-                          <button
-                            className="primary"
-                            onClick={() => open("publication", r.id)}
-                          >
-                            Record publication
-                          </button>
-                        </div>
-                      )}
-                    {data.approvals
-                      .filter((a) => a.recordId === r.id && a.decisionNote)
-                      .map((a) => (
-                        <div className="decision-note" key={a.id}>
-                          {a.status}: {a.decisionNote}
-                        </div>
-                      ))}
-                  </div>
-                </article>
-              ))}
-          </div>
-          {!data.records.some(
-            (r) => r.module === "Content Studio" && !r.archived,
-          ) && (
-            <p className="empty">
-              Create content in Content Studio, then submit it for executive or
-              operations review.
-            </p>
-          )}
-        </section>
-      )}
       {editor && (
-        <section
-          className="panel padded revision-editor"
-          role="dialog"
-          aria-label={
-            editor === "invoice"
-              ? "Record invoice"
-              : editor === "contact"
-                ? "Contact profile"
-                : `Edit ${editor}`
-          }
-        >
-          <div className="row between">
-            <h2>
+        <SidePanel
+          title={
+            (
               {
-                (
-                  {
-                    contact: "Lead / client profile",
-                    template: "Reusable service workflow",
-                    case: "Open a client service case",
-                    communication: "Log completed external communication",
-                    invoice: "Record incoming invoice",
-                    reconcile: "Reconcile actual bank deposit",
-                    commission: "Record an actual commission payment",
-                    publication: "Record external publication",
-                    schedule: "Record external schedule",
-                    report: "Save weekly delivery report",
-                  } as Record<string, string>
-                )[editor]
-              }
-            </h2>
-            <button onClick={() => setEditor("")} aria-label="Close editor">
-              ×
-            </button>
-          </div>
-          <form onSubmit={submit}>
+                contact: "Contact profile",
+                template: "Reusable service workflow",
+                case: "Open a client service case",
+                communication: "Log completed external communication",
+                invoice: "Record invoice",
+                reconcile: "Reconcile actual bank deposit",
+                commission: "Record an actual commission payment",
+                report: "Save weekly delivery report",
+              } as Record<string, string>
+            )[editor] ?? editor
+          }
+          close={() => setEditor("")}
+        >
+          <form className="edit-form" onSubmit={submit}>
             {editor === "contact" && (
               <>
                 <div className="form-grid">
@@ -1159,6 +986,13 @@ export function RevisionWorkspace({
                   </Field>
                   <Field label="Phone">
                     <input name="phone" defaultValue={contact?.phone} />
+                  </Field>
+                  <Field label="Subscribed to marketing email">
+                    <input
+                      type="checkbox"
+                      name="marketingOptIn"
+                      defaultChecked={contact?.marketingOptIn}
+                    />
                   </Field>
                   <Field label="Business">
                     <select
@@ -1413,28 +1247,6 @@ export function RevisionWorkspace({
                 </Field>
               </>
             )}
-            {editor === "schedule" && (
-              <>
-                <p>{content?.title}</p>
-                <Field label="Scheduled publication time">
-                  <input type="datetime-local" name="scheduledAt" required />
-                </Field>
-                <Field label="Provider scheduling reference">
-                  <input name="providerReference" required />
-                </Field>
-              </>
-            )}
-            {editor === "publication" && (
-              <>
-                <p>{content?.title}</p>
-                <Field label="Published post URL">
-                  <input type="url" name="publishedUrl" required />
-                </Field>
-                <Field label="Actual publication time">
-                  <input type="datetime-local" name="publishedAt" required />
-                </Field>
-              </>
-            )}
             {editor === "report" && (
               <>
                 <Field label="Week starting (Monday)">
@@ -1463,7 +1275,7 @@ export function RevisionWorkspace({
               </button>
             </div>
           </form>
-        </section>
+        </SidePanel>
       )}
     </div>
   );

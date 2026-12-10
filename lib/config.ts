@@ -23,6 +23,16 @@ export const roleCenter: Record<string, string> = {
   HR_MANAGER: "HR",
   FINANCE_MANAGER: "Finance",
 };
+export const socialPlatforms = [
+  "Instagram",
+  "Facebook",
+  "LinkedIn",
+  "TikTok",
+  "YouTube",
+  "Email",
+  "Website",
+  "Other",
+] as const;
 export const modules: Record<string, string[]> = {
   Executive: [
     "Business Portfolio",
@@ -56,6 +66,10 @@ export const modules: Record<string, string[]> = {
     "Influencer Marketing",
     "Creative Library",
     "Analytics & Insights",
+    "Content Plans",
+    "Creator Deliverables",
+    "Email Campaigns",
+    "Email Templates",
   ],
   Finance: ["Finance Register"],
   HR: [
@@ -72,6 +86,7 @@ export type Field = {
   type?: string;
   options?: string[];
   required?: boolean;
+  linkedModule?: string;
 };
 export const moduleFields: Record<string, Field[]> = {
   "Money & Investments": [
@@ -227,6 +242,7 @@ export const moduleFields: Record<string, Field[]> = {
       label: "Channel",
       options: [
         "Instagram",
+        "TikTok",
         "LinkedIn",
         "Facebook",
         "YouTube",
@@ -394,7 +410,7 @@ moduleFields["Content Studio"].push(
   },
   {
     key: "scheduledAt",
-    label: "Scheduled publication",
+    label: "Planned posting time (optional)",
     type: "datetime-local",
   },
   {
@@ -411,6 +427,78 @@ moduleFields["Influencer Marketing"].push(
   { key: "paid", label: "Amount paid (USD)", type: "number" },
   { key: "paymentReference", label: "Payment reference" },
 );
+moduleFields["Campaign Studio"].push(
+  { key: "audience", label: "Target audience" },
+  { key: "offer", label: "Offer" },
+  { key: "brand", label: "Brand profile", linkedModule: "Brand Portfolio" },
+);
+moduleFields["Content Studio"].push(
+  { key: "pillar", label: "Content pillar" },
+  { key: "plannedOn", label: "Planned post date", type: "date" },
+  { key: "platforms", label: "Platforms", type: "platforms" },
+  { key: "campaign", label: "Campaign", linkedModule: "Campaign Studio" },
+  {
+    key: "plan",
+    label: "Content calendar plan",
+    linkedModule: "Content Plans",
+  },
+  { key: "expiresOn", label: "Content expires on", type: "date" },
+);
+moduleFields["Content Plans"] = [
+  { key: "start", label: "First day", type: "date", required: true },
+  { key: "end", label: "Last day", type: "date", required: true },
+];
+moduleFields["Influencer Marketing"].push(
+  { key: "youtube", label: "YouTube profile", type: "url" },
+  {
+    key: "rate",
+    label: "Requested rate per deliverable (USD)",
+    type: "number",
+  },
+  { key: "perMonth", label: "Deliverables per month", type: "number" },
+);
+moduleFields["Creator Deliverables"] = [
+  {
+    key: "creator",
+    label: "Creator profile",
+    linkedModule: "Influencer Marketing",
+    required: true,
+  },
+  { key: "campaign", label: "Campaign", linkedModule: "Campaign Studio" },
+  { key: "asset", label: "Delivered asset URL", type: "url" },
+  { key: "views", label: "Views", type: "number" },
+  { key: "engagements", label: "Engagements", type: "number" },
+  { key: "paid", label: "Amount paid (USD)", type: "number" },
+  { key: "paymentReference", label: "Payment reference" },
+];
+const emailContentFields: Field[] = [
+  { key: "subject", label: "Subject", required: true },
+  { key: "preview", label: "Inbox preview text" },
+  { key: "body", label: "Email body", type: "textarea", required: true },
+  { key: "cta", label: "Button label" },
+  { key: "ctaUrl", label: "Button URL", type: "url" },
+];
+moduleFields["Email Templates"] = emailContentFields;
+moduleFields["Email Campaigns"] = [
+  ...emailContentFields,
+  {
+    key: "audience",
+    label: "Audience",
+    options: [
+      "All subscribed contacts",
+      "Subscribed leads",
+      "Subscribed clients",
+      "Subscribed TaxCore clients",
+    ],
+    required: true,
+  },
+];
+export const guidedMarketingModules = [
+  "Content Plans",
+  "Creator Deliverables",
+  "Email Campaigns",
+  "Email Templates",
+];
 export const availableCenters = (u: Actor) =>
   isExecutive(u) ? [...centers] : centers.filter((c) => canCenter(u, c));
 export const crmAccess = (u: Actor) =>

@@ -1,3 +1,4 @@
+import type { ScheduleEntry } from "./schedule";
 export type Contact = {
   id: string;
   businessId: string;
@@ -5,6 +6,8 @@ export type Contact = {
   email: string;
   phone: string;
   stage: string;
+  marketingOptIn: boolean;
+  taxcoreAudience: boolean;
   source: string;
   ownerId: string;
   followUpAt: string | null;
@@ -103,7 +106,22 @@ export type WeeklyReport = {
   }[];
   createdAt: string;
 };
+export type EmailDelivery = {
+  id: string;
+  campaignId: string;
+  email: string;
+  subject: string;
+  body: string;
+  status: string;
+  providerId: string | null;
+  sentAt: string | null;
+  scheduledAt: string;
+  error: string;
+};
 export type RevisionData = {
+  emailDeliveries: EmailDelivery[];
+  emailConfigured: boolean;
+  scheduleSeries: ScheduleEntry[];
   contacts: Contact[];
   workflowTemplates: WorkflowTemplate[];
   serviceCases: ServiceCase[];

@@ -9,7 +9,13 @@ import {
   HttpError,
 } from "@/lib/service";
 import { sessionHash } from "@/lib/password";
+import { demoCredentials } from "@/lib/demo-sign-in";
 import { uploadEvidence, downloadEvidence } from "@/lib/files";
+import { runWorkspaceJobs } from "@/lib/planning";
+import {
+  marketingUnsubscribe,
+  receiveTaxCoreAudience,
+} from "@/lib/marketing-email";
 import { taxcoreWebhook } from "@/lib/integration";
 import {
   atdStatus,
@@ -27,9 +33,38 @@ async function handle(
   try {
     const { path } = await ctx.params;
     const action = path.join("/");
+    if (action === "workspace-jobs" && req.method === "GET")
+      return NextResponse.json(await runWorkspaceJobs(req), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    if (path[0] === "marketing-unsubscribe" && path.length === 2) {
+      const [_, token] = path;
+      const headers = {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      };
+      if (req.method === "POST") {
+        await marketingUnsubscribe(token);
+        return new NextResponse(
+          "<!doctype html><title>Unsubscribed</title><p>You have been unsubscribed from marketing email.</p>",
+          { headers },
+        );
+      }
+      return new NextResponse(
+        '<!doctype html><title>Unsubscribe</title><form method="post"><button>Unsubscribe from marketing email</button></form>',
+        { headers },
+      );
+    }
     if (req.method === "POST") {
       const origin = req.headers.get("origin");
-      if (origin && origin !== req.nextUrl.origin)
+      const host = req.headers.get("host");
+      // Next.js normalizes the documented loopback address to localhost.
+      const expectedOrigin =
+        req.nextUrl.hostname === "localhost" &&
+        /^127\.0\.0\.1(?::\d+)?$/.test(host ?? "")
+          ? `${req.nextUrl.protocol}//${host}`
+          : req.nextUrl.origin;
+      if (origin && origin !== expectedOrigin)
         throw new HttpError(403, "Cross-origin request rejected");
       if (
         action !== "files" &&
@@ -48,12 +83,22 @@ async function handle(
       });
     if (action === "integrations/taxcore" && req.method === "POST")
       return NextResponse.json(await taxcoreWebhook(req));
+    if (action === "integrations/taxcore-audience" && req.method === "POST")
+      return NextResponse.json(await receiveTaxCoreAudience(req), {
+        headers: { "Cache-Control": "no-store" },
+      });
     const token = req.cookies.get("bizcore_session")?.value;
-    if (action === "login" && req.method === "POST") {
+    if (
+      req.method === "POST" &&
+      (action === "login" || action === "demo-login")
+    ) {
       const b = await req.json();
+      const credentials =
+        action === "demo-login" ? demoCredentials(b?.account) : b;
+      if (!credentials) throw new HttpError(404, "Sign-in option unavailable");
       const result = await login(
-        b.email,
-        b.password,
+        credentials.email,
+        credentials.password,
         req.headers.get("x-forwarded-for")?.split(",")[0] ?? "local",
       );
       const response = NextResponse.json({ user: result.user });

@@ -61,7 +61,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       fireEvent.change(el, { target: { value } });
     },
   };
-  const { default: App } = await import("../app/page");
+  const { default: App } = await import("../app/workspace");
   try {
     render(createElement(App));
     async function signIn(role: string) {
@@ -200,6 +200,55 @@ test("Interface connects executive assignment, employee delivery, and executive 
       ),
     );
     await screen.findByRole("button", { name: `${prefix} contact` });
+    await user.click(screen.getByRole("tab", { name: "Content Calendar" }));
+    const week = screen.getByLabelText("Week of") as HTMLInputElement;
+    const draftButton = screen.getByRole("button", {
+      name: `Draft post for ${week.value}`,
+    });
+    await user.click(draftButton);
+    dialog = screen.getByRole("dialog");
+    assert.ok(
+      dialog.classList.contains("modal") &&
+        dialog.getAttribute("aria-modal") === "true",
+    );
+    assert.equal(
+      (within(dialog).getByLabelText("Planned post date") as HTMLInputElement)
+        .value,
+      week.value,
+    );
+    assert.ok(within(dialog).getByLabelText("Content pillar"));
+    assert.equal(
+      (within(dialog).getByLabelText("Platforms") as HTMLSelectElement)
+        .multiple,
+      true,
+    );
+    await user.type(
+      within(dialog).getByLabelText("Title"),
+      `${prefix} calendar draft`,
+    );
+    await user.type(
+      within(dialog).getByLabelText("Content pillar"),
+      "Tax Education",
+    );
+    await user.type(
+      within(dialog).getByLabelText("Content copy"),
+      "A draft written directly in the calendar.",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await screen.findByRole("button", {
+      name: new RegExp(`${prefix} calendar draft`),
+    });
+    await user.click(screen.getByRole("tab", { name: "Email Marketing" }));
+    await user.click(screen.getByRole("button", { name: "Templates" }));
+    assert.ok(screen.getByRole("heading", { name: "Reusable templates" }));
+    await user.click(screen.getByRole("button", { name: "Create template" }));
+    dialog = screen.getByRole("dialog");
+    assert.ok(within(dialog).getByLabelText("Email body"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Close dialog" }),
+    );
     await user.selectOptions(screen.getByLabelText("Center"), "Finance");
     await user.click(
       screen.getByRole("tab", { name: "Invoices & Reconciliation" }),
@@ -217,7 +266,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       ),
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Close editor" }),
+      within(dialog).getByRole("button", { name: "Close dialog" }),
     );
     await user.click(screen.getByRole("button", { name: "Overview" }));
     await user.click(screen.getByRole("button", { name: "Clock in" }));
@@ -297,6 +346,9 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await screen.findByRole("row", { name: `Open ${prefix} release` });
   } finally {
     cleanup();
+    await db.record.deleteMany({
+      where: { title: `${prefix} calendar draft` },
+    });
     globalThis.fetch = originalFetch;
     dom.window.close();
     const ids = (

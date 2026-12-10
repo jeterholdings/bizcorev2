@@ -191,6 +191,10 @@ export async function revisionMutation(
       phone: optional(b.phone),
       source: optional(b.source),
       stage,
+      marketingOptIn:
+        b.marketingOptIn === undefined
+          ? (existing?.marketingOptIn ?? false)
+          : [true, "on"].includes(b.marketingOptIn as string | boolean),
       ownerId: owner.id,
       followUpAt: b.followUpAt ? when(b.followUpAt) : null,
       notes: serviceAccess(u) ? optional(b.notes) : (existing?.notes ?? ""),
@@ -650,6 +654,49 @@ export async function revisionMutation(
     );
     return r;
   }
+  if (action === "content-next-stage" || action === "content-reopen-plan") {
+    const script = action === "content-next-stage";
+    const record = await db.record.findFirst({
+      where: {
+        id: str(b.id, "Record"),
+        businessId: businessId(),
+        module: script ? "Content Studio" : "Content Plans",
+        archived: false,
+      },
+    });
+    if (!record) return fail(404, "Record not found");
+    allow(
+      canCenter(u, "Marketing") &&
+        (manages(u) || record.ownerId === u.id || record.creatorId === u.id),
+    );
+    const fields = record.fields as Record<string, string | number>;
+    if (
+      record.status !== "Approved" ||
+      (script && fields.reviewStage !== "Script")
+    )
+      fail(409, "The previous stage must be approved first");
+    const result = await db.record.updateMany({
+      where: { id: record.id, status: "Approved", version: Number(b.version) },
+      data: {
+        status: "Draft",
+        version: { increment: 1 },
+        ...(script
+          ? { fields: { ...fields, reviewStage: "Finished creative" } }
+          : {}),
+      },
+    });
+    if (!result.count) fail(409, "Record changed. Refresh and try again");
+    await audit(
+      u,
+      script
+        ? "Approved script moved to creative draft"
+        : "Content plan reopened",
+      record.id,
+      "Marketing",
+      record.title,
+    );
+    return { id: record.id };
+  }
   if (action === "content-schedule") {
     const r = await db.record.findUnique({
       where: { id: str(b.id, "Content record") },
@@ -669,6 +716,7 @@ export async function revisionMutation(
       data: {
         fields: {
           ...fields,
+          plannedAt: fields.plannedAt ?? fields.scheduledAt ?? "",
           scheduledAt: scheduledAt.toISOString(),
           publicationStatus: "Scheduled",
           scheduleReference: reference,
@@ -703,6 +751,11 @@ export async function revisionMutation(
     const fields = r!.fields as Record<string, string | number>;
     if (fields.reviewStage === "Script")
       fail(400, "Approve the finished creative before publication");
+    if (
+      fields.expiresOn &&
+      publishedAt.toISOString().slice(0, 10) > String(fields.expiresOn)
+    )
+      fail(400, "The publication date is after this content expires");
     const changed = await db.record.updateMany({
       where: { id: r!.id, status: "Approved", version: Number(b.version) },
       data: {
