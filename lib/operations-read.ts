@@ -119,10 +119,23 @@ export async function operationsRead(
   if (resource === "tax") {
     await requireCapability(u, "tax.read");
     if (!settings.taxPreview)
-      throw new HttpError(
-        409,
-        "Enable tax workspace preview in Integration Controls",
-      );
+      return {
+        setup: {
+          required: true,
+          canManage: currentBusiness().ownerId === u.id,
+        },
+        rows: [],
+        total: 0,
+        page: 0,
+        pageSize: 30,
+        links: [],
+        source: {
+          state: "Setup required",
+          lastSyncedAt: null,
+          tenantId: "",
+          limited: true,
+        },
+      };
     const c = await source();
     const actor = await db.atdActorGrant.findUnique({
       where: { businessId_userId: { businessId: selected, userId: u.id } },
