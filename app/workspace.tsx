@@ -234,6 +234,7 @@ import { EmailMarketing } from "./email-marketing";
 import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
 import { BusinessAccess } from "./business-access";
+import { WorkspaceNavigation } from "./workspace-navigation";
 import { industryProfile } from "@/lib/industries";
 import { OperationsWorkspace, operationsPages } from "./operations-workspace";
 import { RevisionWorkspace, revisionPages } from "./revision-workspace";
@@ -817,7 +818,32 @@ export default function App({
   );
   return (
     <div className="app">
-      <aside className={mobile ? "sidebar open" : "sidebar"}>
+      {mobile && (
+        <button
+          className="navigation-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <aside
+        id="workspace-sidebar"
+        className={mobile ? "sidebar open" : "sidebar"}
+        onKeyDown={(e) => {
+          if (mobile && e.key === "Escape") {
+            setMobile(false);
+            document
+              .querySelector<HTMLButtonElement>(".mobile-toggle")
+              ?.focus();
+          }
+        }}
+      >
+        <button
+          className="mobile-nav-close"
+          aria-label="Close menu"
+          onClick={() => setMobile(false)}
+        >
+          ×
+        </button>
         <div className="brand">
           <span className="brand-icon">b</span>bizcore
           <span className="brand-dot">.</span>
@@ -925,6 +951,8 @@ export default function App({
               className="mobile-toggle"
               onClick={() => setMobile(!mobile)}
               aria-label="Toggle navigation"
+              aria-controls="workspace-sidebar"
+              aria-expanded={mobile}
             >
               ☰
             </button>
@@ -1036,41 +1064,21 @@ export default function App({
               </button>
             </div>
           )}
-          {(overviewPages.includes(page) ||
-            taskPages.includes(page) ||
-            ["Calendar", "Calendar Planning"].includes(page)) && (
-            <div
-              role="tablist"
-              className="tabs workspace-tabs"
-              aria-label="Workspace views"
-            >
-              {(crmPages.includes(page)
-                ? crmPages
-                : taskPages.includes(page)
-                  ? taskPages
-                  : ["Calendar", "Calendar Planning"].includes(page)
-                    ? [
-                        "Calendar",
-                        ...(exec ||
-                        u.role === "OPERATIONS_MANAGER" ||
-                        (manages(u) && center === "Marketing")
-                          ? ["Calendar Planning"]
-                          : []),
-                      ]
-                    : overviewPages
-              ).map((p) => (
-                <button
-                  key={p}
-                  role="tab"
-                  aria-selected={page === p}
-                  className={page === p ? "active" : ""}
-                  onClick={() => navigate(p)}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          )}
+          <WorkspaceNavigation
+            pages={[
+              ...overviewPages,
+              ...taskPages,
+              "Calendar",
+              ...(exec ||
+              u.role === "OPERATIONS_MANAGER" ||
+              (manages(u) && center === "Marketing")
+                ? ["Calendar Planning"]
+                : []),
+            ]}
+            current={page}
+            center={center}
+            onNavigate={navigate}
+          />
           {page === "Calendar Planning" && (
             <ScheduleWorkspace
               data={data}

@@ -5,7 +5,13 @@
   --green: #087e72;
   --mint: #c9f1df;
   --ink: #20333c;
-  --muted: #7c8990;
+  --muted: #62747c;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
   --border: #e6eaeb;
   --bg: #f6f8f8;
   --white: #fff;
@@ -3044,10 +3050,7 @@ tbody tr[tabindex]:hover {
   }
 }
 
-.workspace-tabs {
-  flex-wrap: wrap;
-  gap: 6px;
-}
+
 .marketing-panel {
   min-width: 0;
 }
@@ -3221,3 +3224,55 @@ tbody tr[tabindex]:hover {
 .sidebar-crm-links { margin-left: 17px; padding-left: 12px; border-left: 1px solid #ffffff24; }
 .sidebar-crm-links .nav-item { min-height: 36px; font-size: 12px; }
 .sidebar-crm-industry { display: block; padding: 7px 10px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #a8c9c5; }
+
+/* Shared interaction and layout standards across all workspace modules. */
+button:disabled { cursor: not-allowed; }
+button, input:not([type="checkbox"]):not([type="radio"]), select { min-height: 40px; }
+input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-color: var(--green); flex-shrink: 0; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #238b80; outline-offset: 3px; }
+.tabs { gap: 8px; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: thin; scroll-padding-inline: 8px; overscroll-behavior-inline: contain; padding: 4px 2px 0; }
+.tabs button { flex: 0 0 auto; min-height: 44px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #536c75; border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs button:hover { background: #edf5f2; color: #175c53; }
+.tabs button.active, .tabs button[aria-selected="true"] { color: #076d62; background: #edf6f2; border-bottom: 3px solid var(--green); }
+.workspace-navigation { border: 1px solid var(--border); border-radius: 12px; background: white; margin-bottom: 28px; min-width: 0; overflow: hidden; }
+.workspace-navigation-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 22px 12px; }
+.workspace-area-label { font-size: 14px; font-weight: 700; color: var(--ink); }
+.workspace-navigation-heading p { font-size: 12px; margin: 2px 0 0; color: #637780; }
+.workspace-view-picker { display: grid; gap: 5px; min-width: 240px; max-width: 340px; }
+.workspace-view-picker > span { font-size: 11px; font-weight: 600; color: #536c75; }
+.workspace-view-picker select { width: 100%; font-size: 13px; }
+.workspace-tabs { margin: 0; padding: 0 14px; border-bottom: 0; }
+.crm-header, .panel-heading { flex-wrap: wrap; gap: 16px; }
+.crm-header > div:first-child { flex: 1 1 240px; }
+.crm-header > .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.panel-heading p { font-size: 12px; line-height: 1.5; }
+.panel-heading > button { font-size: 12px; }
+.toolbar { flex-wrap: wrap; row-gap: 12px; }
+.toolbar > span { color: #62747c; font-size: 12px; }
+.field > span { line-height: 1.5; }
+.edit-form { row-gap: 18px; }
+.table-wrap { overflow-x: auto; max-width: 100%; overscroll-behavior-inline: contain; }
+.table-wrap th { white-space: nowrap; }
+.error, .info { overflow-wrap: anywhere; line-height: 1.6; }
+@media (max-width: 680px) {
+ .workspace-navigation-heading { align-items: stretch; flex-direction: column; gap: 12px; padding: 16px; }
+ .workspace-view-picker { min-width: 0; max-width: none; width: 100%; }
+ .workspace-tabs { padding-inline: 8px; }
+ .tabs button { padding-inline: 14px; font-size: 13px; }
+ .crm-header { align-items: stretch; }
+ .crm-header > .row { width: 100%; }
+ .crm-header > .row > button { flex: 1 1 auto; }
+ .toolbar .search, .toolbar .filters { max-width: 100%; min-width: 0; }
+ input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* Closed mobile navigation must also leave the keyboard and accessibility tree. */
+.navigation-backdrop, .mobile-nav-close { display: none; }
+@media (max-width: 640px) {
+ .sidebar { visibility: hidden; transition: transform .2s, visibility .2s; }
+ .sidebar.open { visibility: visible; box-shadow: none; }
+ .navigation-backdrop { display: block; position: fixed; inset: 0; z-index: 75; border: 0; border-radius: 0; background: #102a3566; padding: 0; }
+ .mobile-nav-close { display: grid; place-items: center; position: absolute; top: 12px; right: 10px; width: 40px; height: 40px; padding: 0; background: transparent; color: white; border-color: #ffffff30; font-size: 24px; }
+ button { min-height: 44px; }
+}
