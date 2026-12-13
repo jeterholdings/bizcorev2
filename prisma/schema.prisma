@@ -5,6 +5,7 @@ datasource db {
  provider = "postgresql"
 }
 model User {
+ atdActorGrants AtdActorGrant[]
  id String @id @default(cuid())
  name String
  email String @unique
@@ -46,6 +47,7 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ atdActorGrants AtdActorGrant[]
  id String @id @default(cuid())
  name String
  ownerId String?
@@ -61,7 +63,20 @@ model Business {
  marketingDeliveries MarketingDelivery[]
  marketingSuppressions MarketingSuppression[]
  scheduleSeries ScheduleSeries[]
+ operationalSettings OperationalSettings?
+ capabilityGrants CapabilityGrant[]
+ externalLinks ExternalEntityLink[]
+ taxReturns TaxReturnProjection[]
+ financeImports TaxFinanceImport[]
+ integrationCommands IntegrationCommand[]
+ integrationSyncs IntegrationSyncState[]
+ integrationInbox IntegrationInbox[]
+ portalMembers PortalMemberLink[]
+ portalRequests PortalRequest[]
+ dashboardPreferences DashboardPreference[]
  industry String
+ industryKey String @default("general")
+ industryConfigVersion Int @default(1)
  description String @default("")
  createdAt DateTime @default(now())
 }
@@ -223,6 +238,7 @@ model Contact {
  updatedAt DateTime @updatedAt
  cases ServiceCase[]
  communications Communication[]
+ lead Lead?
  @@unique([businessId,email])
 }
 model WorkflowTemplate {
@@ -350,6 +366,7 @@ model BusinessMembership {
 }
 
 model AtdConnection {
+ protocolVersion Int @default(1)
  businessId String @id
  business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
  remoteBusinessId String @unique
@@ -425,4 +442,192 @@ model ScheduleSeries {
  archived Boolean @default(false)
  @@unique([businessId,sourceKey])
  @@index([businessId,archived])
+}
+
+model Lead {
+ id String @id @default(cuid())
+ contactId String @unique
+ contact Contact @relation(fields:[contactId],references:[id],onDelete:Cascade)
+ stage String @default("New")
+ outcome String @default("")
+ convertedAt DateTime?
+ convertedById String?
+ serviceCaseId String? @unique
+ version Int @default(1)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([stage,updatedAt])
+}
+
+model OperationalSettings {
+ businessId String @id
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ taxPreview Boolean @default(false)
+ financeSync Boolean @default(false)
+ version Int @default(1)
+ updatedAt DateTime @updatedAt
+}
+model CapabilityGrant {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ userId String
+ capabilities String[] @default([])
+ version Int @default(1)
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,userId])
+}
+model ExternalEntityLink {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ kind String
+ externalId String
+ localId String
+ createdAt DateTime @default(now())
+ @@unique([businessId,tenantId,kind,externalId])
+ @@index([businessId,localId])
+}
+model TaxReturnProjection {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ intakeId String
+ externalId String
+ clientName String
+ taxYear String
+ status String
+ sourceUpdatedAt DateTime
+ observedAt DateTime @default(now())
+ @@unique([businessId,tenantId,externalId])
+ @@index([businessId,status,sourceUpdatedAt,id])
+}
+model TaxFinanceImport {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ returnId String
+ clientId String?
+ taxYear String
+ invoiceId String @unique
+ totalCents Int
+ payload Json
+ sourceHash String
+ reviewRequired Boolean @default(false)
+ observedAt DateTime @default(now())
+ @@unique([businessId,tenantId,returnId])
+ @@index([businessId,observedAt])
+}
+model IntegrationSyncState {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ resource String
+ cursor String?
+ leaseUntil DateTime?
+ runId String?
+ lastCompletedAt DateTime?
+ lastError String @default("")
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,resource])
+}
+model IntegrationCommand {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ actorId String
+ type String
+ targetId String
+ expectedRevision Int?
+ idempotencyKey String
+ payloadHash String
+ payload Json
+ status String @default("Pending")
+ attempts Int @default(0)
+ leaseUntil DateTime?
+ nextAttemptAt DateTime?
+ error String @default("")
+ resultReference String @default("")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,idempotencyKey])
+ @@unique([businessId,tenantId,type,targetId,payloadHash],map:"IntegrationCommand_semantic_key")
+ @@index([businessId,status,nextAttemptAt])
+}
+model IntegrationInbox {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ eventId String
+ payloadHash String
+ status String @default("Pending review")
+ intakeId String
+ preferredMemberId String @default("")
+ createdAt DateTime @default(now())
+ @@unique([businessId,tenantId,eventId])
+ @@index([businessId,status])
+}
+model PortalMemberLink {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ externalMemberId String
+ name String
+ teamId String @default("")
+ leaderMemberId String @default("")
+ active Boolean @default(true)
+ version Int @default(1)
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,tenantId,externalMemberId])
+}
+model PortalRequest {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ tenantId String
+ actorId String
+ type String
+ targetId String
+ memberId String @default("")
+ leaderMemberId String @default("")
+ status String @default("Awaiting source integration")
+ createdAt DateTime @default(now())
+ @@unique([businessId,tenantId,type,targetId,memberId])
+}
+model DashboardPreference {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ userId String
+ dashboard String @default("management")
+ widgets String[] @default([])
+ layout Json @default("{}")
+ filters Json @default("{}")
+ version Int @default(1)
+ schemaVersion Int @default(1)
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,userId,dashboard])
+}
+
+model AtdActorGrant {
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ id String @id @default(cuid())
+ businessId String
+ userId String
+ connectionRevision Int
+ actorMappingId String
+ sourceMembershipId String
+ sealedToken String
+ scopes String[]
+ revision Int @default(1)
+ verifiedAt DateTime @default(now())
+ @@unique([businessId,userId])
+ @@index([businessId,actorMappingId])
 }

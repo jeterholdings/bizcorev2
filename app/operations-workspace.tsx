@@ -1,0 +1,53 @@
+"use client";
+import type { Workspace, Person } from "@/lib/types";
+import { serviceAccess, financeAccess, manages } from "@/lib/config";
+import { TaxWorkspace } from "./tax-workspace";
+import { FinanceOperations } from "./finance-operations";
+import { IntegrationControls } from "./integration-controls";
+import { PortalOperations } from "./portal-operations";
+import { CompanyCommunications } from "./company-communications";
+import { ManagementDashboard } from "./management-dashboard";
+export function operationsPages(u: Person, center: string, owner: boolean) {
+  return [
+    "Management Overview",
+    ...(serviceAccess(u) && ["Executive", "Operations"].includes(center)
+      ? ["Tax Clients"]
+      : []),
+    ...(financeAccess(u) && ["Executive", "Finance"].includes(center)
+      ? ["Tax Finance"]
+      : []),
+    ...(serviceAccess(u) &&
+    manages(u) &&
+    ["Executive", "Operations"].includes(center)
+      ? ["Team Portals"]
+      : []),
+    ...(manages(u) && ["Executive", "Operations", "Marketing"].includes(center)
+      ? ["Company Communications"]
+      : []),
+    ...(owner && center === "Executive" ? ["Integration Controls"] : []),
+  ];
+}
+export function OperationsWorkspace({
+  data,
+  page,
+}: {
+  data: Workspace;
+  page: string;
+}) {
+  switch (page) {
+    case "Tax Clients":
+      return <TaxWorkspace data={data} />;
+    case "Tax Finance":
+      return <FinanceOperations data={data} />;
+    case "Team Portals":
+      return <PortalOperations data={data} />;
+    case "Company Communications":
+      return <CompanyCommunications data={data} />;
+    case "Integration Controls":
+      return <IntegrationControls data={data} />;
+    case "Management Overview":
+      return <ManagementDashboard data={data} />;
+    default:
+      return null;
+  }
+}

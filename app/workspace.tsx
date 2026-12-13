@@ -234,6 +234,7 @@ import { EmailMarketing } from "./email-marketing";
 import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
 import { BusinessAccess } from "./business-access";
+import { OperationsWorkspace, operationsPages } from "./operations-workspace";
 import { RevisionWorkspace, revisionPages } from "./revision-workspace";
 export default function App({
   demoAccounts = [],
@@ -646,6 +647,7 @@ export default function App({
   ];
   const overviewPages = [
     "Overview",
+    ...operationsPages(u, center, data.isBusinessOwner),
     ...(modules[center] ?? []).filter(
       (p) => !taskPages.includes(p) && !guidedMarketingModules.includes(p),
     ),
@@ -1062,6 +1064,13 @@ export default function App({
                 busy={busy}
               />
             )}
+          {operationsPages(u, center, data.isBusinessOwner).includes(page) && (
+            <OperationsWorkspace
+              key={`${data.activeBusinessId}-${page}`}
+              data={data}
+              page={page}
+            />
+          )}
           {page === "ATD Operations" && data.isBusinessOwner && (
             <AtdConsole
               key={data.activeBusinessId}

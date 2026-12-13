@@ -133,7 +133,23 @@ The business owner can connect ATD in **Settings** and open **Executive → ATD 
 
 The [deployment guide](docs/deployment.md) describes the separate `staging` and `main` Vercel deployments, isolated PostgreSQL databases, staging test users, production bootstrap, CI checks, and promotion process. Local secrets and deployment credentials remain excluded from Git.
 
-## Marketing and planning
+## Lead pipeline and client management
+
+The first implementation increment from the [December 11 pathway](docs/bizcore-implementation-pathway-2026-12-13.md) separates **Leads** and **Clients** in Executive, Operations, and Marketing. Leads include stage, owner, source, follow-up timing, search, and an assigned-to-me filter. Open a relationship to update its pipeline, record communication, or edit the profile. Lost leads require an outcome reason and can be reopened.
+
+Operations and executives can **Convert to client**, select a service workflow and owner, and create the client handoff in one transaction. Repeated conversion does not create another case; stale edits are rejected. Existing clients can be added directly by service operations staff. Marketing can qualify leads and view permitted client information but cannot convert leads or open service cases. Converted pipeline history is retained; archive the profile to close that relationship.
+
+Run `npm run db:migrate` and restart the application after upgrading. The additive migration retains current contacts and backfills New/Lost pipeline entries only for existing Lead/Closed contacts. Business setup stores stable tax/general industry keys while retaining the original industry label. `npm run test:leads` covers isolation, concurrent conversion, rollback, and migration backfill. Detailed tax return actions remain dependent on source APIs; the connected finance implementation is described below.
+
+## Connected operational platform
+
+The remaining BizCore phases are available through **Tax Clients**, **Tax Finance**, **Team Portals**, **Company Communications**, **Management Overview**, and owner-only **Integration Controls**. See [activation, behavior, and integration boundaries](docs/operational-platform.md). Tax preview and finance processing default off; enable them for the selected business after configuring the source grant and access.
+
+The finance adapter uses ATD main’s existing paginated accepted-return feed and exact confirmation payloads. It preserves invoice history, separates deposit/reconciliation/payout/referral records, and does not automatically retry ambiguous financial outcomes. No transfers are initiated. Portal mappings and handoffs remain local pending source support. Detailed tax edits, compliance/signature/transmission actions, source invitations, and remote transactional email require [new ATD contracts](docs/atd-source-contract-requirements.md); those actions are explicitly unavailable.
+
+Run `npm run test:operations` and `npm run test:operations-ui` for focused verification. Both also run under `npm test`. No live provider or production scheduler is configured by these changes.
+
+## Marketing and planning workflows
 
 - **Marketing → Content Calendar** opens a Sunday-to-Saturday week, with a month view for longer planning. Draft more than one post per day, select multiple platforms, assign a content pillar, and save captions, hashtags, creative and design links, CTA, and expiry. Connect posts to a campaign or date-range plan. Submit the plan or an individual script or creative to an executive or Operations reviewer. For finished creative, the reviewer confirms the CTA and lead-magnet link before approving. Record social scheduling and publication after they happen in the external tool.
 - **Marketing → Campaign Studio / Influencer Marketing** opens related posts, brand assets, creator terms, deliverables, and recorded payments in the same side panel. Use the approval flow for creator rates.
@@ -142,3 +158,7 @@ The [deployment guide](docs/deployment.md) describes the separate `staging` and 
 - **Calendar Planning** creates recurring dates with preparation deadlines and imports selected dates from an iCalendar export. Events appear in Work Calendar, Planning Horizon, and the Marketing calendar. The workspace job creates an in-app Thursday reminder for people with open assignments due that week.
 
 Run `npm run test:planning` with the app and the isolated test database running for the planning and Marketing acceptance flow. Set `BIZCORE_EMAIL_TEST_URL=http://127.0.0.1:3907/emails` on the local staging-mode application and the test process to exercise scheduled sending and unsubscribe against the test's loopback receiver.
+
+## Connected ATD v2 workspace
+
+The [connected verification report](docs/connected-atd-verification-2026-12-13.md) describes the operational extension to the legacy boundaries above. Verified per-member grants enable live return details and source actions, staff visibility, notification controls, and v2 finance transport. Source permissions and workflow rules remain authoritative. Run `npm run test:connected` against two isolated local apps; `npm run test:video` records the browser demonstration. ATD PR #135 and reviewed migrations are required before production activation.

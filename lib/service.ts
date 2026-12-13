@@ -1,3 +1,4 @@
+import { industryKey } from "./industries";
 import {
   businessId,
   currentBusiness,
@@ -1076,6 +1077,7 @@ export async function mutate(
       ownerId: u.id,
       name: text(b.name, "Business name", 200),
       industry: text(b.industry, "Industry", 200),
+      industryKey: industryKey(text(b.industry, "Industry", 200)),
       description: optional(b.description),
     };
     const result = b.id

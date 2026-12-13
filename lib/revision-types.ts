@@ -1,3 +1,12 @@
+export type Lead = {
+  id: string;
+  stage: string;
+  outcome: string;
+  version: number;
+  convertedAt: string | null;
+  convertedById: string | null;
+  serviceCaseId: string | null;
+};
 import type { ScheduleEntry } from "./schedule";
 export type Contact = {
   id: string;
@@ -15,6 +24,7 @@ export type Contact = {
   version: number;
   archived: boolean;
   communications: Communication[];
+  lead?: Lead | null;
 };
 export type Communication = {
   id: string;

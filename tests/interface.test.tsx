@@ -12,7 +12,7 @@ const prefix = `Interface ${Date.now()}`;
 let createdBusinessId = "";
 test("Interface connects executive assignment, employee delivery, and executive acceptance", async () => {
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-    url: "http://127.0.0.1:3000",
+    url: process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000",
   });
   Object.defineProperty(globalThis, "navigator", {
     value: dom.window.navigator,
@@ -37,7 +37,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
   let cookie = "";
   globalThis.fetch = async (input, init) => {
     const response = await originalFetch(
-      new URL(String(input), "http://127.0.0.1:3000"),
+      new URL(
+        String(input),
+        process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000",
+      ),
       { ...init, headers: { ...init?.headers, Cookie: cookie } },
     );
     const c = response.headers.get("set-cookie");
@@ -180,10 +183,8 @@ test("Interface connects executive assignment, employee delivery, and executive 
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
     await user.selectOptions(screen.getByLabelText("Center"), "Marketing");
-    await user.click(screen.getByRole("tab", { name: "Leads & Clients" }));
-    await user.click(
-      screen.getByRole("button", { name: /Add lead \/ client/ }),
-    );
+    await user.click(screen.getByRole("tab", { name: "Leads" }));
+    await user.click(screen.getByRole("button", { name: "Add lead" }));
     dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), `${prefix} contact`);
     await user.type(
@@ -200,6 +201,83 @@ test("Interface connects executive assignment, employee delivery, and executive 
       ),
     );
     await screen.findByRole("button", { name: `${prefix} contact` });
+    const crmSnapshot = await (await fetch("/api/workspace")).json();
+    const workflowResponse = await fetch("/api/workflow-templates", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-BizCore-Business": crmSnapshot.activeBusinessId,
+      },
+      body: JSON.stringify({
+        businessId: crmSnapshot.activeBusinessId,
+        title: `${prefix} service workflow`,
+        steps: [{ title: "Review client submission", requiresEvidence: false }],
+      }),
+    });
+    assert.equal(workflowResponse.status, 200);
+    const pipelineWorkflow = await workflowResponse.json();
+    await user.click(screen.getByRole("button", { name: `${prefix} contact` }));
+    dialog = screen.getByRole("dialog");
+    await user.selectOptions(
+      within(dialog).getByLabelText("Pipeline stage"),
+      "Qualified",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save pipeline" }),
+    );
+    await waitFor(() =>
+      assert.equal(
+        (
+          within(screen.getByRole("dialog")).getByLabelText(
+            "Pipeline stage",
+          ) as HTMLSelectElement
+        ).value,
+        "Qualified",
+      ),
+    );
+    await waitFor(() =>
+      assert.equal(
+        (
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Save pipeline",
+          }) as HTMLButtonElement
+        ).disabled,
+        false,
+      ),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /Convert to client/,
+      }),
+    );
+    dialog = screen.getByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText("Service title"),
+      `${prefix} client service`,
+    );
+    await user.selectOptions(
+      within(dialog).getByLabelText("Service workflow"),
+      pipelineWorkflow.id,
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Convert and start service" }),
+    );
+    await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
+    assert.ok(
+      !screen.queryByRole("button", { name: `${prefix} contact` }),
+      "Converted relationship leaves Leads",
+    );
+    await user.click(screen.getByRole("tab", { name: "Clients" }));
+    await screen.findByRole("button", { name: `${prefix} contact` });
+    await user.click(screen.getByRole("button", { name: `${prefix} contact` }));
+    await screen.findByText((text) =>
+      text.startsWith(`${prefix} client service`),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Close dialog",
+      }),
+    );
     await user.click(screen.getByRole("tab", { name: "Content Calendar" }));
     const week = screen.getByLabelText("Week of") as HTMLInputElement;
     const draftButton = screen.getByRole("button", {
@@ -363,6 +441,24 @@ test("Interface connects executive assignment, employee delivery, and executive 
     });
     await db.audit.deleteMany({
       where: { entityId: { in: contacts.map((c) => c.id) } },
+    });
+    const leadIds = (
+      await db.lead.findMany({
+        where: { contactId: { in: contacts.map((c) => c.id) } },
+      })
+    ).map((l) => l.id);
+    await db.audit.deleteMany({ where: { entityId: { in: leadIds } } });
+    await db.serviceCase.deleteMany({
+      where: { contactId: { in: contacts.map((c) => c.id) } },
+    });
+    const templates = await db.workflowTemplate.findMany({
+      where: { title: `${prefix} service workflow` },
+    });
+    await db.audit.deleteMany({
+      where: { entityId: { in: templates.map((t) => t.id) } },
+    });
+    await db.workflowTemplate.deleteMany({
+      where: { title: `${prefix} service workflow` },
     });
     await db.contact.deleteMany({
       where: { id: { in: contacts.map((c) => c.id) } },

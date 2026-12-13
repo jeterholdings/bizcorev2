@@ -1,0 +1,1 @@
+ALTER TABLE "DashboardPreference" ADD COLUMN "layout" JSONB NOT NULL DEFAULT '{}', ADD COLUMN "filters" JSONB NOT NULL DEFAULT '{}';
