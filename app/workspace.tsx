@@ -1132,6 +1132,10 @@ export default function App({
               key={`${data.activeBusinessId}-${page}`}
               data={data}
               page={page}
+              onSetup={() => {
+                setCenter("Executive");
+                navigate("Integration Controls");
+              }}
             />
           )}
           {page === "ATD Operations" && data.isBusinessOwner && (

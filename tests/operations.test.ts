@@ -277,6 +277,19 @@ test("Operational platform: scoped projections, finance, delegation, dashboard p
             ),
           status(403),
         );
+        const staffSetup = (await read("tax", ops)) as {
+          setup: { required: boolean; canManage: boolean };
+          rows: unknown[];
+        };
+        assert.deepEqual(staffSetup.setup, {
+          required: true,
+          canManage: false,
+        });
+        assert.deepEqual(staffSetup.rows, []);
+        const ownerSetup = (await read("tax")) as {
+          setup: { required: boolean; canManage: boolean };
+        };
+        assert.deepEqual(ownerSetup.setup, { required: true, canManage: true });
         await mutate("settings", {
           version: 0,
           taxPreview: true,

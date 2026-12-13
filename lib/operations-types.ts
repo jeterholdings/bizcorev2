@@ -22,6 +22,7 @@ export type TaxRow = {
   observedAt: string;
 };
 export type TaxView = {
+  setup?: { required: true; canManage: boolean };
   nextCursor?: string | null;
   rows: TaxRow[];
   total: number;

@@ -12,7 +12,13 @@ import {
   Badge,
   formatDate,
 } from "./operations-shared";
-export function TaxWorkspace({ data }: { data: Workspace }) {
+export function TaxWorkspace({
+  data,
+  onSetup,
+}: {
+  data: Workspace;
+  onSetup: () => void;
+}) {
   const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
     [status, setStatus] = useState(""),
@@ -54,23 +60,56 @@ export function TaxWorkspace({ data }: { data: Workspace }) {
       {...state}
       retry={() => void state.reload()}
       actions={
-        <button
-          disabled={state.busy}
-          onClick={() =>
-            state.data?.source.limited
-              ? void state.call("project-tax")
-              : void state.reload()
-          }
-        >
-          {state.busy
-            ? "Updating…"
-            : state.data?.source.limited
-              ? "Load verified snapshot"
-              : "Refresh live source"}
-        </button>
+        state.data &&
+        !state.data.setup && (
+          <button
+            disabled={state.busy}
+            onClick={() =>
+              state.data?.source.limited
+                ? void state.call("project-tax")
+                : void state.reload()
+            }
+          >
+            {state.busy
+              ? "Updating…"
+              : state.data?.source.limited
+                ? "Load verified snapshot"
+                : "Refresh live source"}
+          </button>
+        )
       }
     >
-      {state.data && (
+      {state.data?.setup && (
+        <section className="panel padded" aria-labelledby="tax-setup-title">
+          <span className="crm-eyebrow">SETUP REQUIRED</span>
+          <h3 id="tax-setup-title">Set up your tax workspace</h3>
+          <p>
+            The tax workspace has not been enabled for{" "}
+            {data.businesses.find((b) => b.id === data.activeBusinessId)
+              ?.name ?? "this business"}
+            .
+          </p>
+          {state.data.setup.canManage ? (
+            <>
+              <p>
+                In Integration Controls, verify your ATD member connection, then
+                enable “Enable the tax client workspace preview” under Rollout
+                switches. Your existing records will be preserved.
+              </p>
+              <button className="primary" onClick={onSetup}>
+                Open Integration Controls
+              </button>
+            </>
+          ) : (
+            <p>
+              Ask the business owner to verify the ATD connection and enable the
+              tax workspace. Once setup is complete, select Refresh to load the
+              latest state.
+            </p>
+          )}
+        </section>
+      )}
+      {state.data && !state.data.setup && (
         <>
           <div className="info">
             {state.data.source.limited

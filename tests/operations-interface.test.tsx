@@ -146,8 +146,16 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       ),
     );
     fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Integration Controls" },
+      target: { value: "Tax Clients" },
     });
+    await screen.findByRole("heading", { name: "Set up your tax workspace" });
+    assert.ok(!screen.queryByRole("alert"));
+    assert.ok(
+      !screen.queryByRole("button", { name: "Load verified snapshot" }),
+    );
+    await click(
+      screen.getByRole("button", { name: "Open Integration Controls" }),
+    );
     await screen.findByRole("tab", { name: "Integration Controls" });
     await screen.findByRole("heading", { name: "Rollout switches" });
     await click(
