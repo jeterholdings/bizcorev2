@@ -62,9 +62,7 @@ try {
     "December 13, 2026 · Isolated local applications and synthetic records. Source actions use the real ATD bridge.",
   );
   await pause(3500);
-  await page
-    .getByRole("tab", { name: "Integration Controls", exact: true })
-    .click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Integration Controls");
   await page.getByRole("heading", { name: "ATD member connections" }).waitFor();
   await caption(
     "1 · Explicit source identity",
@@ -72,7 +70,7 @@ try {
   );
   await shot("01-member-connections");
   await pause(4000);
-  await page.getByRole("tab", { name: "Tax Clients", exact: true }).click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Tax Clients");
   await page
     .getByRole("button", { name: "Morgan Demo", exact: true })
     .first()
@@ -137,7 +135,7 @@ try {
   await shot("05-workflow-gates");
   await pause(3500);
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await page.getByRole("tab", { name: "Tax Finance", exact: true }).click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Tax Finance");
   await page
     .getByRole("button", { name: "Sync next pages", exact: true })
     .click();
@@ -148,9 +146,7 @@ try {
   );
   await shot("06-finance");
   await pause(4000);
-  await page
-    .getByRole("tab", { name: "Company Communications", exact: true })
-    .click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Company Communications");
   await page
     .getByRole("heading", { name: "ATD notification activity", exact: true })
     .waitFor();
@@ -180,7 +176,7 @@ try {
   await page
     .getByRole("button", { name: "Pause notification emails", exact: true })
     .waitFor();
-  await page.getByRole("tab", { name: "Team Portals", exact: true }).click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Team Portals");
   await page
     .getByRole("heading", { name: "Live ATD staff roster", exact: true })
     .waitFor();
@@ -191,17 +187,15 @@ try {
   );
   await shot("08-team");
   await pause(3500);
-  await page.getByRole("tab", { name: "Leads", exact: true }).click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Leads");
   await caption(
     "9 · Leads and active clients are separate",
     "Qualification and explicit conversion stay in BizCore. An intake submission alone does not imply retention, payment, or a new client case.",
   );
   await pause(2500);
-  await page.getByRole("tab", { name: "Clients", exact: true }).click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Clients");
   await pause(2000);
-  await page
-    .getByRole("tab", { name: "Management Overview", exact: true })
-    .click();
+  await page.getByLabel("Workspace view",{exact:true}).selectOption("Management Overview");
   await page
     .getByRole("button", { name: "Customize dashboard", exact: true })
     .click();
