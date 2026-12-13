@@ -3276,3 +3276,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
  .mobile-nav-close { display: grid; place-items: center; position: absolute; top: 12px; right: 10px; width: 40px; height: 40px; padding: 0; background: transparent; color: white; border-color: #ffffff30; font-size: 24px; }
  button { min-height: 44px; }
 }
+
+.atd-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 18px 22px; border-top: 1px solid var(--border); }
+.atd-pagination p { margin: 0; font-size: 13px; color: var(--muted); }
+.atd-page-size { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.atd-pagination > .row { flex-wrap: wrap; gap: 12px; }
+@media (max-width: 640px) { .atd-pagination { padding: 16px; } .atd-pagination > .row { width: 100%; justify-content: space-between; } }

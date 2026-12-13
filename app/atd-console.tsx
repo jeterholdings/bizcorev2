@@ -23,6 +23,8 @@ export function AtdConsole({
     [tab, setTab] = useState("Clients"),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
+    [page, setPage] = useState(0),
+    [pageSize, setPageSize] = useState(25),
     [token, setToken] = useState(""),
     [tenant, setTenant] = useState(""),
     [remoteBusiness, setRemoteBusiness] = useState("");
@@ -53,6 +55,10 @@ export function AtdConsole({
     let active = true;
     setLoading(true);
     setView(null);
+    setPage(0);
+    setTab("Clients");
+    setSearch("");
+    setStatus("");
     setError("");
     call("status")
       .then((result) => {
@@ -136,9 +142,33 @@ export function AtdConsole({
         : data.applications;
   const filtered = people.filter(
     (p) =>
-      `${p.name} ${p.status}`.toLowerCase().includes(search.toLowerCase()) &&
+      `${p.name} ${p.status}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()) &&
       (!status || p.status === status),
   );
+  const returns = (data?.returnActivity ?? [])
+    .flatMap((c) =>
+      c.returns.map((r) => ({
+        ...r,
+        clientName: c.name,
+        clientStatus: c.status,
+      })),
+    )
+    .filter((r) =>
+      `${r.clientName} ${r.clientStatus} ${r.taxYear} ${r.status}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+    );
+  const total = tab === "Return activity" ? returns.length : filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const start = currentPage * pageSize;
+  const pagedPeople = filtered.slice(start, start + pageSize);
+  const pagedReturns = returns.slice(start, start + pageSize);
+  useEffect(() => {
+    setPage((p) => Math.min(p, pageCount - 1));
+  }, [pageCount]);
   return (
     <section
       className={`atd-console ${mode === "settings" ? "atd-settings" : ""}`}
@@ -382,6 +412,7 @@ export function AtdConsole({
                       setTab(t);
                       setSearch("");
                       setStatus("");
+                      setPage(0);
                     }}
                   >
                     {t}
@@ -394,7 +425,10 @@ export function AtdConsole({
                 <input
                   aria-label="Search ATD activity"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(0);
+                  }}
                   placeholder="Search names or statuses…"
                 />
               </div>
@@ -402,7 +436,10 @@ export function AtdConsole({
                 <select
                   aria-label="ATD status filter"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value)}
+                  onChange={(e) => {
+                    setStatus(e.target.value);
+                    setPage(0);
+                  }}
                 >
                   <option value="">All statuses</option>
                   {Array.from(new Set(people.map((p) => p.status))).map((s) => (
@@ -424,7 +461,7 @@ export function AtdConsole({
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((p) => (
+                    {pagedPeople.map((p) => (
                       <tr key={p.id}>
                         <td>
                           <b>{p.name}</b>
@@ -475,34 +512,68 @@ export function AtdConsole({
                     </tr>
                   </thead>
                   <tbody>
-                    {data.returnActivity
-                      .filter((c) =>
-                        `${c.name} ${c.status}`
-                          .toLowerCase()
-                          .includes(search.toLowerCase()),
-                      )
-                      .flatMap((c) =>
-                        c.returns.map((r) => (
-                          <tr key={r.id}>
-                            <td>
-                              <b>{c.name}</b>
-                              <small>{c.status}</small>
-                            </td>
-                            <td>{r.taxYear}</td>
-                            <td>{r.status}</td>
-                            <td>{when(r.updatedAt)}</td>
-                          </tr>
-                        )),
-                      )}
+                    {pagedReturns.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <b>{r.clientName}</b>
+                          <small>{r.clientStatus}</small>
+                        </td>
+                        <td>{r.taxYear}</td>
+                        <td>{r.status}</td>
+                        <td>{when(r.updatedAt)}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
-                {!data.returnActivity.some((c) => c.returns.length) && (
+                {!returns.length && (
                   <p className="empty">
-                    No return profiles were included in this snapshot.
+                    No matching ATD return profiles. Adjust your search or
+                    refresh the snapshot.
                   </p>
                 )}
               </div>
             )}
+            <nav className="atd-pagination" aria-label={`${tab} pagination`}>
+              <p role="status" aria-live="polite">
+                {total ? start + 1 : 0}–{Math.min(start + pageSize, total)} of{" "}
+                {total} {tab === "Return activity" ? "returns" : "records"} in
+                this snapshot
+              </p>
+              <label className="atd-page-size">
+                Rows per page
+                <select
+                  aria-label="ATD rows per page"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(0);
+                  }}
+                >
+                  {[10, 25, 50, 100].map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="row">
+                <button
+                  disabled={currentPage === 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                >
+                  Previous
+                </button>
+                <span>
+                  Page {currentPage + 1} of {pageCount}
+                </span>
+                <button
+                  disabled={currentPage + 1 >= pageCount}
+                  onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
             <p className="atd-limits">
               ATD supplies aggregate totals independently of these detail lists.
               Details include up to 1,000 recent records per category, so
