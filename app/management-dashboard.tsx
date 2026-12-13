@@ -35,6 +35,7 @@ export function ManagementDashboard({ data }: { data: Workspace }) {
       retry={() => void state.reload()}
       actions={
         <button
+          disabled={state.loading || !state.data}
           onClick={() => {
             setChosen(state.data?.widgets ?? []);
             setSizes(state.data?.layout ?? {});
@@ -140,6 +141,11 @@ export function ManagementDashboard({ data }: { data: Workspace }) {
             {formatDate(state.data.freshness)}. Finance uses saved invoices; it
             does not show a bank balance.
           </div>
+          {state.data.taxError && (
+            <div className="info" role="status">
+              {state.data.taxError}
+            </div>
+          )}
           <div className="operations-dashboard-grid">
             {state.data.widgets.map((w) => (
               <section
