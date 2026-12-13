@@ -172,9 +172,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
       }),
     );
     await user.selectOptions(screen.getByLabelText("Center"), "HR");
-    await user.click(
-      screen.getByRole("tab", { name: "Payroll & Compensation" }),
-    );
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Payroll & Compensation" },
+    });
+    await screen.findByRole("tab", { name: "Payroll & Compensation" });
     await user.click(screen.getByRole("button", { name: /New record/ }));
     dialog = screen.getByRole("dialog");
     assert.ok(within(dialog).getByLabelText("Team member"));
@@ -183,7 +184,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
     await user.selectOptions(screen.getByLabelText("Center"), "Marketing");
-    await user.click(screen.getByRole("tab", { name: "Leads" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Leads" },
+    });
+    await screen.findByRole("tab", { name: "Leads" });
     await user.click(screen.getByRole("button", { name: "Add lead" }));
     dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), `${prefix} contact`);
@@ -267,7 +271,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
       !screen.queryByRole("button", { name: `${prefix} contact` }),
       "Converted relationship leaves Leads",
     );
-    await user.click(screen.getByRole("tab", { name: "Clients" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Clients" },
+    });
+    await screen.findByRole("tab", { name: "Clients" });
     await screen.findByRole("button", { name: `${prefix} contact` });
     await user.click(screen.getByRole("button", { name: `${prefix} contact` }));
     await screen.findByText((text) =>
@@ -278,7 +285,11 @@ test("Interface connects executive assignment, employee delivery, and executive 
         name: "Close dialog",
       }),
     );
-    await user.click(screen.getByRole("tab", { name: "Content Calendar" }));
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Content Calendar" },
+    });
+    await screen.findByRole("tab", { name: "Content Calendar" });
     const week = screen.getByLabelText("Week of") as HTMLInputElement;
     const draftButton = screen.getByRole("button", {
       name: `Draft post for ${week.value}`,
@@ -318,7 +329,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await screen.findByRole("button", {
       name: new RegExp(`${prefix} calendar draft`),
     });
-    await user.click(screen.getByRole("tab", { name: "Email Marketing" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Email Marketing" },
+    });
+    await screen.findByRole("tab", { name: "Email Marketing" });
     await user.click(screen.getByRole("button", { name: "Templates" }));
     assert.ok(screen.getByRole("heading", { name: "Reusable templates" }));
     await user.click(screen.getByRole("button", { name: "Create template" }));
@@ -328,9 +342,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
     await user.selectOptions(screen.getByLabelText("Center"), "Finance");
-    await user.click(
-      screen.getByRole("tab", { name: "Invoices & Reconciliation" }),
-    );
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Invoices & Reconciliation" },
+    });
+    await screen.findByRole("tab", { name: "Invoices & Reconciliation" });
     await user.click(
       screen.getByRole("button", { name: /Record incoming invoice/ }),
     );

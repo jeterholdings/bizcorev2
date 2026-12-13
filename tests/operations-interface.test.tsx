@@ -145,7 +145,10 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
         business.id,
       ),
     );
-    await click(screen.getByRole("tab", { name: "Integration Controls" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Integration Controls" },
+    });
+    await screen.findByRole("tab", { name: "Integration Controls" });
     await screen.findByRole("heading", { name: "Rollout switches" });
     await click(
       screen.getByLabelText("Enable the tax client workspace preview"),
@@ -161,7 +164,10 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
         true,
       ),
     );
-    await click(screen.getByRole("tab", { name: "Tax Clients" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Tax Clients" },
+    });
+    await screen.findByRole("tab", { name: "Tax Clients" });
     await screen.findByRole("heading", { name: "No matching return profiles" });
     await click(screen.getByRole("button", { name: "Load verified snapshot" }));
     await waitFor(() =>
@@ -192,10 +198,17 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       ),
     );
     await click(within(dialog).getByRole("button", { name: "Close dialog" }));
-    await click(screen.getByRole("tab", { name: "Tax Finance" }));
+    await click(screen.getByRole("button", { name: "Overview" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Tax Finance" },
+    });
+    await screen.findByRole("tab", { name: "Tax Finance" });
     await screen.findByRole("heading", { name: "No imported tax invoices" });
     // This test never invokes source finance or sends a message.
-    await click(screen.getByRole("tab", { name: "Team Portals" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Team Portals" },
+    });
+    await screen.findByRole("tab", { name: "Team Portals" });
     await screen.findByRole("heading", { name: "No portal identities mapped" });
     await click(screen.getByRole("button", { name: "Map portal member" }));
     dialog = screen.getByRole("dialog");
@@ -217,9 +230,15 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       },
     );
     await screen.findByText(`${prefix} leader`);
-    await click(screen.getByRole("tab", { name: "Company Communications" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Company Communications" },
+    });
+    await screen.findByRole("tab", { name: "Company Communications" });
     await screen.findByRole("heading", { name: "No matching email activity" });
-    await click(screen.getByRole("tab", { name: "Management Overview" }));
+    fireEvent.change(screen.getByLabelText("Workspace view"), {
+      target: { value: "Management Overview" },
+    });
+    await screen.findByRole("tab", { name: "Management Overview" });
     await screen.findByRole("heading", { name: "Finance overview" });
     await click(screen.getByRole("button", { name: "Customize dashboard" }));
     await click(screen.getByLabelText("Finance overview"));

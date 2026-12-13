@@ -234,6 +234,8 @@ import { EmailMarketing } from "./email-marketing";
 import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
 import { BusinessAccess } from "./business-access";
+import { WorkspaceNavigation } from "./workspace-navigation";
+import { industryProfile } from "@/lib/industries";
 import { OperationsWorkspace, operationsPages } from "./operations-workspace";
 import { RevisionWorkspace, revisionPages } from "./revision-workspace";
 export default function App({
@@ -615,6 +617,25 @@ export default function App({
   );
   const addTask = () => setDialog({ kind: "task" }),
     addRecord = () => setDialog({ kind: "record" });
+  const businessProfile = industryProfile(
+    data.businesses.find((b) => b.id === data.activeBusinessId) ?? {
+      industry: "",
+    },
+  );
+  const operationalPages = operationsPages(
+    u,
+    center,
+    data.isBusinessOwner,
+    businessProfile.key,
+  );
+  const crmPages = [
+    ...revisionPages(u, center).filter((p) =>
+      ["Leads", "Clients", "Communication Log", "Service Workflows"].includes(
+        p,
+      ),
+    ),
+    ...(operationalPages.includes("Tax Clients") ? ["Tax Clients"] : []),
+  ];
   const navItems = [
     ["Overview", "grid"],
     ["Tasks & Workload", "tasks"],
@@ -647,7 +668,7 @@ export default function App({
   ];
   const overviewPages = [
     "Overview",
-    ...operationsPages(u, center, data.isBusinessOwner),
+    ...operationalPages,
     ...(modules[center] ?? []).filter(
       (p) => !taskPages.includes(p) && !guidedMarketingModules.includes(p),
     ),
@@ -769,21 +790,25 @@ export default function App({
       />
     );
   }
-  const navButton = (title: string, icon: string) => (
+  const navButton = (title: string, icon: string, label = title) => (
     <button
       key={title}
       className={
         page === title ||
         (title === "Tasks & Workload" && taskPages.includes(page)) ||
-        (title === "Overview" && overviewPages.includes(page)) ||
+        (title === "Overview" &&
+          overviewPages.includes(page) &&
+          !crmPages.includes(page) &&
+          !operationalPages.includes(page)) ||
         (title === "Calendar" && page === "Calendar Planning")
           ? "nav-item active"
           : "nav-item"
       }
+      aria-current={page === title ? "page" : undefined}
       onClick={() => navigate(title)}
     >
       <Icon name={icon} />
-      <span>{title}</span>
+      <span>{label}</span>
       {title === "Approvals" && pending.length > 0 && <i>{pending.length}</i>}
       {title === "Inbox" &&
         data.messages.some((m) => m.recipientId === u.id && !m.readAt) && (
@@ -793,7 +818,32 @@ export default function App({
   );
   return (
     <div className="app">
-      <aside className={mobile ? "sidebar open" : "sidebar"}>
+      {mobile && (
+        <button
+          className="navigation-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <aside
+        id="workspace-sidebar"
+        className={mobile ? "sidebar open" : "sidebar"}
+        onKeyDown={(e) => {
+          if (mobile && e.key === "Escape") {
+            setMobile(false);
+            document
+              .querySelector<HTMLButtonElement>(".mobile-toggle")
+              ?.focus();
+          }
+        }}
+      >
+        <button
+          className="mobile-nav-close"
+          aria-label="Close menu"
+          onClick={() => setMobile(false)}
+        >
+          ×
+        </button>
         <div className="brand">
           <span className="brand-icon">b</span>bizcore
           <span className="brand-dot">.</span>
@@ -840,7 +890,36 @@ export default function App({
           </span>
         </label>
         <small className="nav-label">WORKSPACE</small>
-        <nav>{navItems.map(([title, icon]) => navButton(title, icon))}</nav>
+        <nav aria-label="Main navigation">
+          {navButton("Overview", "grid")}
+          {operationalPages.includes("Management Overview") &&
+            navButton("Management Overview", "grid", "Dashboard")}
+          {crmPages.includes("Clients") && (
+            <section
+              className="sidebar-crm"
+              aria-label={`${businessProfile.label} CRM`}
+            >
+              {navButton("Clients", "team", "CRM")}
+              <div className="sidebar-crm-links">
+                <span className="sidebar-crm-industry">
+                  {businessProfile.label}
+                </span>
+                {crmPages
+                  .filter((p) => p !== "Clients")
+                  .map((p) =>
+                    navButton(
+                      p,
+                      p === "Leads" ? "team" : "grid",
+                      p === "Tax Clients" ? "Tax returns" : p,
+                    ),
+                  )}
+              </div>
+            </section>
+          )}
+          {navItems
+            .filter(([title]) => title !== "Overview")
+            .map(([title, icon]) => navButton(title, icon))}
+        </nav>
         <div className="sidebar-bottom">
           {navButton("Settings", "settings")}
           <div className="profile">
@@ -872,6 +951,8 @@ export default function App({
               className="mobile-toggle"
               onClick={() => setMobile(!mobile)}
               aria-label="Toggle navigation"
+              aria-controls="workspace-sidebar"
+              aria-expanded={mobile}
             >
               ☰
             </button>
@@ -983,39 +1064,21 @@ export default function App({
               </button>
             </div>
           )}
-          {(overviewPages.includes(page) ||
-            taskPages.includes(page) ||
-            ["Calendar", "Calendar Planning"].includes(page)) && (
-            <div
-              role="tablist"
-              className="tabs workspace-tabs"
-              aria-label="Workspace views"
-            >
-              {(taskPages.includes(page)
-                ? taskPages
-                : ["Calendar", "Calendar Planning"].includes(page)
-                  ? [
-                      "Calendar",
-                      ...(exec ||
-                      u.role === "OPERATIONS_MANAGER" ||
-                      (manages(u) && center === "Marketing")
-                        ? ["Calendar Planning"]
-                        : []),
-                    ]
-                  : overviewPages
-              ).map((p) => (
-                <button
-                  key={p}
-                  role="tab"
-                  aria-selected={page === p}
-                  className={page === p ? "active" : ""}
-                  onClick={() => navigate(p)}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          )}
+          <WorkspaceNavigation
+            pages={[
+              ...overviewPages,
+              ...taskPages,
+              "Calendar",
+              ...(exec ||
+              u.role === "OPERATIONS_MANAGER" ||
+              (manages(u) && center === "Marketing")
+                ? ["Calendar Planning"]
+                : []),
+            ]}
+            current={page}
+            center={center}
+            onNavigate={navigate}
+          />
           {page === "Calendar Planning" && (
             <ScheduleWorkspace
               data={data}
@@ -1064,7 +1127,7 @@ export default function App({
                 busy={busy}
               />
             )}
-          {operationsPages(u, center, data.isBusinessOwner).includes(page) && (
+          {operationalPages.includes(page) && (
             <OperationsWorkspace
               key={`${data.activeBusinessId}-${page}`}
               data={data}
