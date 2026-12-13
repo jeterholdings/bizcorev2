@@ -192,6 +192,7 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       ),
     );
     await click(within(dialog).getByRole("button", { name: "Close dialog" }));
+    await click(screen.getByRole("button", { name: "Overview" }));
     await click(screen.getByRole("tab", { name: "Tax Finance" }));
     await screen.findByRole("heading", { name: "No imported tax invoices" });
     // This test never invokes source finance or sends a message.

@@ -278,6 +278,9 @@ test("Interface connects executive assignment, employee delivery, and executive 
         name: "Close dialog",
       }),
     );
+    await user.click(
+      screen.getByRole("button", { name: "Overview" }),
+    );
     await user.click(screen.getByRole("tab", { name: "Content Calendar" }));
     const week = screen.getByLabelText("Week of") as HTMLInputElement;
     const draftButton = screen.getByRole("button", {

@@ -131,6 +131,7 @@ export type CommunicationView = {
   remoteAvailable: boolean;
 };
 export type DashboardView = {
+  taxError?: string;
   layout: Record<string, "full" | "half">;
   filters: { taskView: string };
   preference: { version: number; widgets: string[] } | null;

@@ -1,3 +1,4 @@
+import { industryProfile } from "./industries";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
 import {
@@ -389,7 +390,9 @@ export async function operationsRead(
       (w) =>
         w === "delivery" ||
         w === "capacity" ||
-        (w === "tax-queue" && grants.includes("tax.read")) ||
+        (w === "tax-queue" &&
+          industryProfile(currentBusiness()).key === "tax" &&
+          grants.includes("tax.read")) ||
         (w === "finance" && financeAccess(u)) ||
         (w === "communication" &&
           grants.includes("communications.company.read")),
@@ -473,9 +476,16 @@ export async function operationsRead(
     const connection = grants.includes("tax.read")
       ? await source().catch(() => null)
       : null;
+    let taxError = "";
     let liveTax: { status: string; _count: number }[] | null = null;
     if (connection?.protocolVersion === 2 && settings.taxPreview) {
-      const page = await operationalRequest(u, "returns", { limit: "100" });
+      const page = await operationalRequest(u, "returns", {
+        limit: "100",
+      }).catch(() => {
+        taxError =
+          "ATD tax data is unavailable. Other dashboard widgets and customization remain available.";
+        return { rows: [] };
+      });
       const counts = new Map<string, number>();
       for (const row of Array.isArray(page.rows) ? page.rows : []) {
         const status = String((row as { status: string }).status);
@@ -487,6 +497,7 @@ export async function operationsRead(
       preference,
       layout,
       filters: { taskView },
+      taxError,
       permitted,
       widgets: (preference?.widgets ?? permitted).filter((w) =>
         permitted.includes(w as (typeof permitted)[number]),

@@ -7,16 +7,26 @@ import { IntegrationControls } from "./integration-controls";
 import { PortalOperations } from "./portal-operations";
 import { CompanyCommunications } from "./company-communications";
 import { ManagementDashboard } from "./management-dashboard";
-export function operationsPages(u: Person, center: string, owner: boolean) {
+export function operationsPages(
+  u: Person,
+  center: string,
+  owner: boolean,
+  industry: string = "tax",
+) {
   return [
     "Management Overview",
-    ...(serviceAccess(u) && ["Executive", "Operations"].includes(center)
+    ...(industry === "tax" &&
+    serviceAccess(u) &&
+    ["Executive", "Operations"].includes(center)
       ? ["Tax Clients"]
       : []),
-    ...(financeAccess(u) && ["Executive", "Finance"].includes(center)
+    ...(industry === "tax" &&
+    financeAccess(u) &&
+    ["Executive", "Finance"].includes(center)
       ? ["Tax Finance"]
       : []),
-    ...(serviceAccess(u) &&
+    ...(industry === "tax" &&
+    serviceAccess(u) &&
     manages(u) &&
     ["Executive", "Operations"].includes(center)
       ? ["Team Portals"]
