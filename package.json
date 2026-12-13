@@ -8,7 +8,7 @@
     "start": "next start --hostname 127.0.0.1",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning",
+    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui",
     "typecheck": "tsc --noEmit",
     "test:ui": "tsx --test tests/interface.test.tsx",
     "test:api": "tsx --test tests/workflows.test.ts",
@@ -21,7 +21,13 @@
     "test:atd": "tsx --test tests/atd.test.ts",
     "vercel-build": "node scripts/vercel-build.mjs",
     "db:bootstrap": "tsx scripts/bootstrap-production.ts",
-    "test:planning": "tsx --test tests/planning-marketing.test.ts"
+    "test:planning": "tsx --test tests/planning-marketing.test.ts",
+    "test:leads": "tsx --test tests/leads.test.ts",
+    "test:operations": "tsx --test tests/operations.test.ts",
+    "integrations:operations": "tsx scripts/sync-operations.ts",
+    "test:operations-ui": "tsx --test tests/operations-interface.test.tsx",
+    "test:connected": "tsx --test tests/connected-atd.test.ts",
+    "test:video": "node scripts/record-connected-demo.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -34,6 +40,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
     "@types/jsdom": "^21.1.7",

@@ -1,3 +1,4 @@
+import { industryKey } from "../lib/industries";
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -103,7 +104,13 @@ for (const [name, industry, description] of [
   await db.business.upsert({
     where: { ownerId_name: { ownerId: executive.id, name } },
     update: {},
-    create: { name, industry, description, ownerId: executive.id },
+    create: {
+      name,
+      industry,
+      industryKey: industryKey(industry),
+      description,
+      ownerId: executive.id,
+    },
   });
 const defaultBusiness = await db.business.findUniqueOrThrow({
   where: {

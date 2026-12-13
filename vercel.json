@@ -5,6 +5,6 @@
   "installCommand": "npm ci",
   "crons": [{ "path": "/api/workspace-jobs", "schedule": "0 20 * * *" }],
   "functions": {
-    "app/api/[...path]/route.ts": { "maxDuration": 60 }
+    "app/api/[...path]/route.ts": { "maxDuration": 300 }
   }
 }

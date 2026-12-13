@@ -1,5 +1,6 @@
 "use client";
 import { calendarDays, scheduleOccurrences } from "@/lib/schedule";
+import { CrmWorkspace } from "./crm-workspace";
 import { SidePanel } from "./side-panel";
 import { useState, type ReactNode, type FormEvent } from "react";
 import {
@@ -20,7 +21,7 @@ export function revisionPages(u: Person, center: string) {
   return [
     ...(crmAccess(u) &&
     ["Executive", "Operations", "Marketing"].includes(center)
-      ? ["Leads & Clients", "Communication Log"]
+      ? ["Leads", "Clients", "Communication Log"]
       : []),
     ...(serviceAccess(u) && ["Executive", "Operations"].includes(center)
       ? ["Service Workflows"]
@@ -298,126 +299,24 @@ export function RevisionWorkspace({
           {error}
         </div>
       )}
-      {page === "Leads & Clients" && (
-        <>
-          <section className="panel">
-            {toolbar("Shared CRM", "Add lead / client", "contact")}
-            {filterBar}
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name / contact</th>
-                    <th>Business</th>
-                    <th>Lifecycle</th>
-                    <th>Owner / next follow-up</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {contacts.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        <button
-                          className="title-button"
-                          onClick={() => setSelectedContact(c.id)}
-                        >
-                          {c.name}
-                        </button>
-                        <small>
-                          {c.email} · {c.phone}
-                        </small>
-                      </td>
-                      <td>
-                        {brand(c.businessId)}
-                        <small>{c.source}</small>
-                      </td>
-                      <td>
-                        <Status value={c.stage} />
-                      </td>
-                      <td>
-                        {person(c.ownerId)}
-                        <small>{date(c.followUpAt)}</small>
-                      </td>
-                      <td>
-                        <button onClick={() => open("contact", c.id)}>
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!contacts.length && (
-              <div className="empty">
-                <h3>No contacts yet</h3>
-                <p>
-                  Add a lead or client and assign a follow-up owner. Conversion
-                  is explicit; intake alone does not automatically classify a
-                  client.
-                </p>
-              </div>
-            )}
-          </section>
-          {activeContact && (
-            <section className="panel padded">
-              <div className="row between">
-                <h2>{activeContact.name}</h2>
-                <div className="row">
-                  <button
-                    onClick={() => {
-                      setEditingId("");
-                      setEditor("communication");
-                    }}
-                  >
-                    Log communication
-                  </button>
-                  {serviceAccess(u) && (
-                    <button onClick={() => open("case")}>
-                      Start service workflow
-                    </button>
-                  )}
-                </div>
-              </div>
-              <p>
-                {activeContact.email} · {brand(activeContact.businessId)} ·{" "}
-                {activeContact.stage}
-              </p>
-              {activeContact.notes && (
-                <p className="preserve">{activeContact.notes}</p>
-              )}
-              <h3>Communication history</h3>
-              {activeContact.communications.map((c) => (
-                <article className="communication-entry" key={c.id}>
-                  <b>
-                    {c.channel} · {c.direction} · {c.subject}
-                  </b>
-                  <p>{c.body}</p>
-                  <small>
-                    {date(c.occurredAt)} · {c.providerReference} · logged by{" "}
-                    {person(c.actorId)}
-                  </small>
-                </article>
-              ))}
-              {!activeContact.communications.length && (
-                <p>No communications recorded.</p>
-              )}
-              {serviceAccess(u) && (
-                <>
-                  <h3>Service cases</h3>
-                  {data.serviceCases
-                    .filter((c) => c.contactId === activeContact.id)
-                    .map((c) => (
-                      <p key={c.id}>
-                        {c.title} · {c.status}
-                      </p>
-                    ))}
-                </>
-              )}
-            </section>
-          )}
-        </>
+      {["Leads", "Clients"].includes(page) && (
+        <CrmWorkspace
+          key={`${data.activeBusinessId}-${page}`}
+          data={data}
+          mode={page === "Leads" ? "leads" : "clients"}
+          busy={busy}
+          error={workspaceError}
+          save={save}
+          edit={(id) => open("contact", id)}
+          communicate={(id) => {
+            setSelectedContact(id);
+            open("communication");
+          }}
+          startService={(id) => {
+            setSelectedContact(id);
+            open("case");
+          }}
+        />
       )}
       {page === "Communication Log" && (
         <section className="panel">
@@ -1004,14 +903,18 @@ export function RevisionWorkspace({
                     </select>
                   </Field>
                   <Field label="Lifecycle">
-                    <select
+                    <input
                       name="stage"
-                      defaultValue={contact?.stage ?? "Lead"}
-                    >
-                      {["Lead", "Client", "Closed"].map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
+                      value={
+                        contact?.stage ??
+                        (page === "Clients" ? "Client" : "Lead")
+                      }
+                      readOnly
+                    />
+                    <small>
+                      Use the lead pipeline to qualify, close, or convert a
+                      lead.
+                    </small>
                   </Field>
                   <Field label="Acquisition source / lead magnet">
                     <input name="source" defaultValue={contact?.source} />

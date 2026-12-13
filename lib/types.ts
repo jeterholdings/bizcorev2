@@ -16,6 +16,8 @@ export type Business = {
   ownerId: string | null;
   name: string;
   industry: string;
+  industryKey?: string;
+  industryConfigVersion?: number;
   description: string;
 };
 export type Task = {

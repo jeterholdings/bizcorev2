@@ -1,3 +1,4 @@
+import { mutateLead } from "./leads";
 import {
   businessId,
   currentBusiness,
@@ -88,7 +89,10 @@ export async function revisionSnapshot(u: User) {
     crmAccess(u)
       ? db.contact.findMany({
           where: { businessId: selected },
-          include: { communications: { orderBy: { occurredAt: "desc" } } },
+          include: {
+            lead: true,
+            communications: { orderBy: { occurredAt: "desc" } },
+          },
           orderBy: { updatedAt: "desc" },
         })
       : [],
@@ -167,6 +171,8 @@ export async function revisionMutation(
   action: string,
   b: Record<string, unknown>,
 ): Promise<unknown> {
+  if (["lead-update", "lead-convert"].includes(action))
+    return mutateLead(u, action, b);
   await assertMutationScope(u, action, b);
   if (action === "contacts") {
     allow(crmAccess(u));
@@ -182,6 +188,11 @@ export async function revisionMutation(
     const stage = str(b.stage, "Lifecycle");
     if (!["Lead", "Client", "Closed"].includes(stage))
       fail(400, "Invalid lifecycle");
+    if (stage === "Client" && existing?.stage !== "Client")
+      allow(
+        serviceAccess(u),
+        "Service operations access is required to start a client relationship",
+      );
     if (existing && existing.businessId !== business.id)
       fail(400, "A contact cannot move between businesses");
     const data = {
@@ -200,22 +211,61 @@ export async function revisionMutation(
       notes: serviceAccess(u) ? optional(b.notes) : (existing?.notes ?? ""),
       archived: Boolean(b.archived),
     };
-    let c;
-    if (existing) {
-      const changed = await db.contact.updateMany({
-        where: { id: existing.id, version: Number(b.version) },
-        data: { ...data, version: { increment: 1 } },
+    const c = await db.$transaction(async (tx) => {
+      let result;
+      if (existing) {
+        const changed = await tx.contact.updateMany({
+          where: { id: existing.id, version: Number(b.version) },
+          data: { ...data, version: { increment: 1 } },
+        });
+        if (!changed.count) fail(409, "Contact changed. Refresh and try again");
+        result = await tx.contact.findUniqueOrThrow({
+          where: { id: existing.id },
+        });
+      } else result = await tx.contact.create({ data });
+      const previousLead = await tx.lead.findUnique({
+        where: { contactId: result.id },
       });
-      if (!changed.count) fail(409, "Contact changed. Refresh and try again");
-      c = await db.contact.findUniqueOrThrow({ where: { id: existing.id } });
-    } else c = await db.contact.create({ data });
-    await audit(
-      u,
-      existing ? "Contact updated" : "Contact created",
-      c.id,
-      "Operations",
-      `${c.name} · ${stage}`,
-    );
+      if (stage !== "Client" && previousLead?.stage === "Converted")
+        fail(
+          409,
+          "Converted clients retain their pipeline history. Archive the contact to close the relationship",
+        );
+      if (stage !== "Client" || previousLead) {
+        const pipelineStage =
+          stage === "Client"
+            ? "Converted"
+            : stage === "Closed"
+              ? "Lost"
+              : previousLead &&
+                  !["Lost", "Converted"].includes(previousLead.stage)
+                ? previousLead.stage
+                : "New";
+        if (!previousLead || previousLead.stage !== pipelineStage)
+          await tx.lead.upsert({
+            where: { contactId: result.id },
+            create: { contactId: result.id, stage: pipelineStage },
+            update: {
+              stage: pipelineStage,
+              version: { increment: 1 },
+              ...(pipelineStage === "Converted"
+                ? { convertedAt: new Date(), convertedById: u.id }
+                : {}),
+            },
+          });
+      }
+      await tx.audit.create({
+        data: {
+          actorId: u.id,
+          businessId: businessId(),
+          action: existing ? "Contact updated" : "Contact created",
+          entityId: result.id,
+          center: "Operations",
+          details: stage,
+        },
+      });
+      return result;
+    });
     if (owner.id !== u.id)
       await db.notification.create({
         data: {
