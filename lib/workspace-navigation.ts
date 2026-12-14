@@ -7,6 +7,7 @@ export const workspaceAreaPages = {
     "Tax Clients",
     "Communication Log",
     "Service Workflows",
+    "Integration Controls",
   ],
   Finance: [
     "Tax Finance",
@@ -15,11 +16,7 @@ export const workspaceAreaPages = {
     "Finance Register",
     "Money & Investments",
   ],
-  "Company operations": [
-    "Team Portals",
-    "Company Communications",
-    "Integration Controls",
-  ],
+  "Company operations": ["Team Portals", "Company Communications"],
   "Work and planning": [
     "Tasks & Workload",
     "Cross-center Work",
@@ -57,7 +54,7 @@ export function workspaceNavigation(
   const groups = Object.entries(workspaceAreaPages)
     .map(([label, items]) => ({
       label,
-      pages: allowed.filter((p) => (items as readonly string[]).includes(p)),
+      pages: (items as readonly string[]).filter((p) => allowed.includes(p)),
     }))
     .filter((g) => g.pages.length);
   const grouped = new Set(groups.flatMap((g) => g.pages));
@@ -66,4 +63,20 @@ export function workspaceNavigation(
     groups.push({ label: `${center} workspace`, pages: remaining });
   const active = groups.find((g) => g.pages.includes(current));
   return { groups, active };
+}
+
+/** Every dropdown destination also has a primary link, CRM link, or sidebar group. */
+export function sidebarWorkspaceGroups(
+  pages: readonly string[],
+  center: string,
+) {
+  return workspaceNavigation(pages, "", center)
+    .groups.filter((g) => !["Overview", "CRM"].includes(g.label))
+    .map((g) => ({
+      ...g,
+      pages: g.pages.filter(
+        (p) => !["Tasks & Workload", "Calendar"].includes(p),
+      ),
+    }))
+    .filter((g) => g.pages.length);
 }
