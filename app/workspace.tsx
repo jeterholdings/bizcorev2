@@ -234,6 +234,11 @@ import { EmailMarketing } from "./email-marketing";
 import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
 import { BusinessAccess } from "./business-access";
+import { SidebarWorkspaceGroup } from "./sidebar-workspace-group";
+import {
+  sidebarWorkspaceGroups,
+  workspaceNavigation,
+} from "@/lib/workspace-navigation";
 import { WorkspaceNavigation } from "./workspace-navigation";
 import { industryProfile } from "@/lib/industries";
 import { OperationsWorkspace, operationsPages } from "./operations-workspace";
@@ -628,14 +633,6 @@ export default function App({
     data.isBusinessOwner,
     businessProfile.key,
   );
-  const crmPages = [
-    ...revisionPages(u, center).filter((p) =>
-      ["Leads", "Clients", "Communication Log", "Service Workflows"].includes(
-        p,
-      ),
-    ),
-    ...(operationalPages.includes("Tax Clients") ? ["Tax Clients"] : []),
-  ];
   const navItems = [
     ["Overview", "grid"],
     ["Tasks & Workload", "tasks"],
@@ -645,7 +642,9 @@ export default function App({
     ["Inbox", "message"],
     ["Reports", "report"],
 
-    ...(data.isBusinessOwner && center === "Executive"
+    ...(data.isBusinessOwner &&
+    center === "Executive" &&
+    businessProfile.key === "tax"
       ? [["ATD Operations", "grid"]]
       : []),
   ];
@@ -674,6 +673,22 @@ export default function App({
     ),
     ...revisionPages(u, center).filter((p) => !taskPages.includes(p)),
   ];
+  const calendarPages = [
+    "Calendar",
+    ...(exec ||
+    u.role === "OPERATIONS_MANAGER" ||
+    (manages(u) && center === "Marketing")
+      ? ["Calendar Planning"]
+      : []),
+  ];
+  const availableWorkspacePages = [
+    ...new Set([...overviewPages, ...taskPages, ...calendarPages]),
+  ];
+  const sidebarGroups = sidebarWorkspaceGroups(availableWorkspacePages, center);
+  const crmPages =
+    workspaceNavigation(availableWorkspacePages, "", center).groups.find(
+      (g) => g.label === "CRM",
+    )?.pages ?? [];
   const clock = data.attendance.find((a) => a.userId === u.id && !a.endedAt);
   const profile = data.users.find((p) => p.id === profileId);
   const headerTitles: Record<string, string> = {
@@ -793,18 +808,15 @@ export default function App({
   const navButton = (title: string, icon: string, label = title) => (
     <button
       key={title}
+      data-workspace-view={title}
       className={
         page === title ||
         (title === "Tasks & Workload" && taskPages.includes(page)) ||
-        (title === "Overview" &&
-          overviewPages.includes(page) &&
-          !crmPages.includes(page) &&
-          !operationalPages.includes(page)) ||
         (title === "Calendar" && page === "Calendar Planning")
           ? "nav-item active"
           : "nav-item"
       }
-      aria-current={page === title ? "page" : undefined}
+      aria-current={page === title && label !== "CRM" ? "page" : undefined}
       onClick={() => navigate(title)}
     >
       <Icon name={icon} />
@@ -894,31 +906,72 @@ export default function App({
           {navButton("Overview", "grid")}
           {operationalPages.includes("Management Overview") &&
             navButton("Management Overview", "grid", "Dashboard")}
-          {crmPages.includes("Clients") && (
+          {crmPages.length > 0 && (
             <section
               className="sidebar-crm"
               aria-label={`${businessProfile.label} CRM`}
             >
-              {navButton("Clients", "team", "CRM")}
+              {navButton(
+                crmPages.includes("Clients") ? "Clients" : crmPages[0],
+                "team",
+                "CRM",
+              )}
               <div className="sidebar-crm-links">
                 <span className="sidebar-crm-industry">
                   {businessProfile.label}
                 </span>
-                {crmPages
-                  .filter((p) => p !== "Clients")
-                  .map((p) =>
-                    navButton(
-                      p,
-                      p === "Leads" ? "team" : "grid",
-                      p === "Tax Clients" ? "Tax returns" : p,
-                    ),
-                  )}
+                {crmPages.map((p) =>
+                  navButton(
+                    p,
+                    p === "Leads" ? "team" : "grid",
+                    p === "Tax Clients"
+                      ? "Tax returns"
+                      : p === "Clients"
+                        ? "Active clients"
+                        : p,
+                  ),
+                )}
               </div>
             </section>
           )}
+          {sidebarGroups
+            .filter((g) => !["Work and planning", "Calendar"].includes(g.label))
+            .map((g) => (
+              <SidebarWorkspaceGroup
+                key={`${data.activeBusinessId}-${center}-${g.label}`}
+                label={g.label}
+                pages={g.pages}
+                current={page}
+                renderPage={(p) => navButton(p, "grid")}
+              />
+            ))}
           {navItems
             .filter(([title]) => title !== "Overview")
-            .map(([title, icon]) => navButton(title, icon))}
+            .map(([title, icon]) => (
+              <div key={title}>
+                {navButton(title, icon)}
+                {title === "Tasks & Workload" &&
+                  sidebarGroups
+                    .filter((g) => g.label === "Work and planning")
+                    .map((g) => (
+                      <SidebarWorkspaceGroup
+                        key={`${data.activeBusinessId}-${center}-planning`}
+                        label="Planning tools"
+                        pages={g.pages}
+                        current={page}
+                        renderPage={(p) => navButton(p, "tasks")}
+                      />
+                    ))}
+                {title === "Calendar" &&
+                  sidebarGroups
+                    .filter((g) => g.label === "Calendar")
+                    .map((g) => (
+                      <div className="sidebar-crm-links" key="calendar-tools">
+                        {g.pages.map((p) => navButton(p, "calendar"))}
+                      </div>
+                    ))}
+              </div>
+            ))}
         </nav>
         <div className="sidebar-bottom">
           {navButton("Settings", "settings")}
@@ -1065,16 +1118,7 @@ export default function App({
             </div>
           )}
           <WorkspaceNavigation
-            pages={[
-              ...overviewPages,
-              ...taskPages,
-              "Calendar",
-              ...(exec ||
-              u.role === "OPERATIONS_MANAGER" ||
-              (manages(u) && center === "Marketing")
-                ? ["Calendar Planning"]
-                : []),
-            ]}
+            pages={availableWorkspacePages}
             current={page}
             center={center}
             onNavigate={navigate}
