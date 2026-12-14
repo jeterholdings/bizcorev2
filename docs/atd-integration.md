@@ -24,3 +24,9 @@ For background refresh, configure `ATD_SYNC_JOB_SECRET` (at least 32 characters)
 ## Verification
 
 `npm run test:atd` exercises the bridge against a local contract simulator: owner authorization, encrypted storage, scope mismatches, field filtering, unique source mapping, ETags, throttling, transient failures, redirects, access revocation, scheduler authentication, and disconnect. These checks do not establish that a live grant is configured. Verify live connectivity separately through the CEO browser session and the resulting BizCore timestamp.
+
+## Receiving new ATD intake references
+
+Apply the intake-receipt migration before enabling delivery. Set `BIZCORE_INTAKE_BUSINESS_ID` to the intended BizCore workspace ID and set `BIZCORE_INTAKE_SECRET` to the same server-only secret as ATD, at least 32 characters long. Use a separate workspace and secret in staging.
+
+ATD sends an authenticated JSON POST to `/api/integrations/life-intake`, with the event ID as its `Idempotency-Key`. BizCore stores the event and intake references, plus the optional preferred staff reference, and notifies the pinned workspace's active owner in BizCore. A retry returns the same receipt and creates no second notification. Review the intake in ATD, where the client answers and documents remain.
