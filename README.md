@@ -43,7 +43,7 @@ The names are local testing identities. Seeded businesses come from the prototyp
 
 - **Identity and access:** scrypt password hashes, opaque server sessions with hashed tokens, HttpOnly / SameSite cookies, 24-hour expiry, login throttling, disabled-account enforcement, session revocation after account changes, and server-side authorization on every request.
 - **Executive:** visibility into all centers, team creation and role management, task assignment and acceptance, business directory management, approvals, strategy, finance records, project records, and reports. The executive overview aggregates tasks across all centers.
-- **Operations:** coordinates work across Operations, Technology, and Marketing; cannot access HR or executive records. Includes business operations, service delivery, SOPs, meetings, training, and risk registers.
+- **Operations:** coordinates work across Operations, Technology, and Marketing; cannot access HR or executive records. Includes Work & delivery, Processes, and Issues & risks. Calendar owns meetings; training remains deferred. Authorized legacy project records remain accessible through Operations.
 - **Technology:** product portfolio, sprints, releases, bugs/incidents, documentation, and infrastructure registers, plus team assignments and workload.
 - **Marketing:** brands, campaigns, content, advertising, partners, creative asset links, and measured analytics records.
 - **HR:** team directory and individual-contributor provisioning, recruitment records, workforce schedules/leave/attendance, compensation and payroll calculations, performance reviews, and policies. HR records identify the employee separately from the accountable HR owner. Gross pay is calculated from rate × hours. Leadership role changes require the executive.
@@ -162,3 +162,21 @@ Run `npm run test:planning` with the app and the isolated test database running 
 ## Connected ATD v2 workspace
 
 The [connected verification report](docs/connected-atd-verification-2026-12-13.md) describes the operational extension to the legacy boundaries above. Verified per-member grants enable live return details and source actions, staff visibility, notification controls, and v2 finance transport. Source permissions and workflow rules remain authoritative. Run `npm run test:connected` against two isolated local apps; `npm run test:video` records the browser demonstration. ATD PR #135 and reviewed migrations are required before production activation.
+
+### Executive center refinement — December 15, 2026
+
+Executive Goals & priorities combines business strategy, targets, and accountability records with measurable outcomes and links to delivery work. Decisions combines approvals, escalations, and recorded outcomes; Home and Inbox open their original records. Assigned goal owners can report progress through My work without receiving Executive access.
+
+Apply pending migrations with `npm run db:migrate` and restart the app before using this version. See [Executive implementation and verification](docs/executive-center-2026-12-15.md). Run `npm run test:executive` against a migrated test database, and `npm run verify:executive` with the local app running for desktop/mobile presentation checks.
+
+### Operations center refinement
+
+Operations has three daily functions: **Work & delivery**, **Processes**, and **Issues & risks**. Projects use milestones with prerequisites and existing assignments. Published processes launch shared assignments with saved instructions, revision, and ordered evidence checklists. Issues link to affected work and executive decisions without duplicating or closing their sources.
+
+Apply pending migrations with `npm run db:migrate` and restart the app. Run `npm run test:operations-center` against a migrated test database and `npm run verify:operations-center` with the app running at `http://127.0.0.1:3103`. See [Operations implementation](docs/operations-center-2026-12-15.md).
+
+### Remaining centers and workspace controls
+
+Marketing, Finance, People / HR, and Technology now have their agreed function workspaces. Owner settings configure optional capabilities and narrower member action/scope permissions. People profiles can exist without logins; hiring preserves its candidate source. Finance separates earned/incurred amounts, outstanding balances, and cash movements.
+
+Apply pending migrations and restart before use. Run `npm run test:centers` for the new server/model checks and `npm run verify:centers` for five-role desktop/mobile presentation checks. See [implementation details and operational boundaries](docs/remaining-centers-2026-12-16.md).

@@ -8,7 +8,7 @@
     "start": "next start --hostname 127.0.0.1",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui && npm run test:navigation && npm run test:atd-ui",
+    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui && npm run test:navigation && npm run test:atd-ui && npm run test:executive && npm run test:operations-center && npm run test:centers",
     "typecheck": "tsc --noEmit",
     "test:ui": "tsx --test tests/interface.test.tsx",
     "test:api": "tsx --test tests/workflows.test.ts",
@@ -28,8 +28,15 @@
     "test:operations-ui": "tsx --test tests/operations-interface.test.tsx",
     "test:connected": "tsx --test tests/connected-atd.test.ts",
     "test:video": "node scripts/record-connected-demo.mjs",
-    "test:navigation": "tsx --test tests/workspace-navigation.test.ts",
-    "test:atd-ui": "tsx --test tests/atd-pagination.test.tsx"
+    "test:navigation": "tsx --test tests/workspace-navigation.test.ts tests/role-navigation.test.ts tests/role-navigation-ui.test.tsx",
+    "test:atd-ui": "tsx --test tests/atd-pagination.test.tsx",
+    "verify:navigation": "node --import tsx scripts/verify-role-navigation.mjs",
+    "test:executive": "tsx --test tests/executive.test.ts tests/executive-interface.test.tsx",
+    "verify:executive": "node --import tsx scripts/verify-executive.mjs",
+    "test:operations-center": "tsx --test tests/operations-center.test.ts tests/operations-center-interface.test.tsx",
+    "verify:operations-center": "node --import tsx scripts/verify-operations-center.mjs",
+    "test:centers": "tsx --test tests/refined-centers.test.ts tests/center-models.test.ts",
+    "verify:centers": "node --import tsx scripts/verify-refined-centers.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

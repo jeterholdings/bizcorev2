@@ -1,4 +1,10 @@
 "use client";
+import { PeopleWorkflows } from "./people-workflows";
+import { WorkspaceConfiguration } from "./workspace-configuration";
+import { moduleEnabled } from "@/lib/workspace-capabilities";
+import { FinanceCenter } from "./finance-center";
+import { FunctionRecords, functionRecordGroup } from "./function-records";
+import { MarketingCenter } from "./marketing-center";
 import {
   useState,
   useEffect,
@@ -24,6 +30,7 @@ import {
   manages,
   availableCenters,
   canCenter,
+  canAction,
 } from "@/lib/config";
 import type {
   Workspace,
@@ -103,6 +110,14 @@ const timeLabel = (d: string) =>
     minute: "2-digit",
     timeZone: "Africa/Lagos",
   });
+function taskMatchesStatus(task: Task, filter: string) {
+  const open = !["Done", "Cancelled"].includes(task.status);
+  if (filter === "Open") return open;
+  if (filter === "Overdue") return open && overdue(task);
+  if (filter === "Exceptions")
+    return open && (overdue(task) || task.status === "Blocked");
+  return !filter || task.status === filter;
+}
 const dateValue = (d: string | null | undefined) => d?.slice(0, 10) ?? "";
 const roleLabel = (r: string) => r.toLowerCase().replaceAll("_", " ");
 const overdue = (t: Task) =>
@@ -235,12 +250,36 @@ import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
 import { BusinessAccess } from "./business-access";
 import { SidebarWorkspaceGroup } from "./sidebar-workspace-group";
-import {
-  sidebarWorkspaceGroups,
-  workspaceNavigation,
-} from "@/lib/workspace-navigation";
-import { WorkspaceNavigation } from "./workspace-navigation";
+import { centerFunctionLinks, customerPages } from "@/lib/role-navigation";
+import { FunctionNavigation } from "./function-navigation";
 import { industryProfile } from "@/lib/industries";
+import {
+  OperationsWorkDelivery,
+  type DeliveryView,
+} from "./operations-work-delivery";
+import { OperationsProcesses } from "./operations-processes";
+import { OperationsIssues } from "./operations-issues";
+import { TaskProcessChecklist } from "./task-process-checklist";
+import {
+  isProject,
+  projectModule,
+  processModule,
+  issueModule,
+  deliveryModules,
+} from "@/lib/operations-center";
+import { GoalProgress } from "./goal-progress";
+import { ExecutiveGoals } from "./executive-goals";
+import { ExecutiveDecisions } from "./executive-decisions";
+import { ExecutiveAttention } from "./executive-attention";
+import {
+  goalModules,
+  linkedIds,
+  isGoal,
+  decisionKinds,
+  executivePriorities,
+} from "@/lib/executive";
+import { CenterSummary } from "./center-summary";
+import { ManagementDashboard } from "./management-dashboard";
 import { OperationsWorkspace, operationsPages } from "./operations-workspace";
 import { RevisionWorkspace, revisionPages } from "./revision-workspace";
 export default function App({
@@ -265,6 +304,18 @@ export default function App({
     [businessFilter, setBusinessFilter] = useState(""),
     [statusFilter, setStatusFilter] = useState(""),
     [view, setView] = useState("List"),
+    [personalWork, setPersonalWork] = useState(false),
+    [operationsView, setOperationsView] = useState<DeliveryView>("Assignments"),
+    [operationsFocus, setOperationsFocus] = useState<string | null>(null),
+    [serviceCaseFocus, setServiceCaseFocus] = useState<string | undefined>(
+      undefined,
+    ),
+    [taskCenter, setTaskCenter] = useState(""),
+    [goalFocus, setGoalFocus] = useState<string | null>(null),
+    [contactFocus, setContactFocus] = useState<string | undefined>(),
+    [decisionFocus, setDecisionFocus] = useState<string | null>(null),
+    [calendarCenter, setCalendarCenter] = useState(""),
+    [calendarLayer, setCalendarLayer] = useState("All"),
     [profileId, setProfileId] = useState<string | null>(null),
     [mobile, setMobile] = useState(false);
   const [dialog, setDialog] = useState<{
@@ -272,6 +323,10 @@ export default function App({
       item?: Task | WorkRecord | Person | Business | Approval;
       taskId?: string;
       draft?: RecordDraft;
+      project?: WorkRecord;
+      process?: WorkRecord;
+      processRunKey?: string;
+      requestKind?: string;
     } | null>(null),
     [taskId, setTaskId] = useState<string | null>(null),
     [inboxTab, setInboxTab] = useState("Received"),
@@ -290,8 +345,12 @@ export default function App({
         setAccount(null);
         setData(d);
         if (initial) {
-          setCenter(d.user.center);
+          setCenter(isExecutive(d.user) ? "Executive" : d.user.center);
+          setProfileId(null);
+          setCalendarCenter("");
+          setCalendarLayer("All");
           setPage("Overview");
+          setPersonalWork(false);
           setDialog(null);
           setTaskId(null);
           setSearch("");
@@ -312,8 +371,12 @@ export default function App({
             activeBusinessHeader = d.activeBusinessId;
             setAccount(null);
             setData(d);
-            setCenter(d.user.center);
+            setCenter(isExecutive(d.user) ? "Executive" : d.user.center);
+            setProfileId(null);
+            setCalendarCenter("");
+            setCalendarLayer("All");
             setPage("Overview");
+            setPersonalWork(false);
             setDialog(null);
             setTaskId(null);
           } catch {
@@ -348,6 +411,16 @@ export default function App({
       return () => clearTimeout(t);
     }
   }, [toast]);
+  useEffect(() => {
+    if (!data || availableCenters(data.user).some((value) => value === center))
+      return;
+    setCenter(isExecutive(data.user) ? "Executive" : data.user.center);
+    setPage("Overview");
+    setPersonalWork(false);
+    setDialog(null);
+    setTaskId(null);
+    setMobile(false);
+  }, [data, center]);
   const close = useCallback(() => setDialog(null), []);
   async function signIn(
     credentials:
@@ -378,10 +451,38 @@ export default function App({
     setBusy(true);
     setError("");
     try {
-      const result = await request(action, body);
+      const payload =
+        action === "tasks" && body && typeof body === "object"
+          ? Object.fromEntries(
+              Object.entries(body).filter(([key]) =>
+                [
+                  "id",
+                  "title",
+                  "description",
+                  "center",
+                  "businessId",
+                  "assigneeId",
+                  "status",
+                  "priority",
+                  "dueDate",
+                  "estimatedHours",
+                  "evidence",
+                  "delayReason",
+                  "version",
+                  "processId",
+                  "processVersion",
+                  "processRunKey",
+                  "projectId",
+                  "projectVersion",
+                ].includes(key),
+              ),
+            )
+          : body;
+      const result = await request(action, payload);
       if (action === "businesses" && !(body as { id?: string }).id) {
         await reload(true, result.id);
         setPage("Overview");
+        setPersonalWork(false);
       } else await reload();
       setToast(message);
       setDialog(null);
@@ -395,6 +496,20 @@ export default function App({
   }
   const navigate = (p: string) => {
     setPage(p);
+    setOperationsView(
+      p === projectModule
+        ? "Projects"
+        : deliveryModules.includes(p)
+          ? "Delivery"
+          : "Assignments",
+    );
+    setOperationsFocus(null);
+    setServiceCaseFocus(undefined);
+    setContactFocus(undefined);
+    setTaskCenter("");
+    setGoalFocus(null);
+    setDecisionFocus(null);
+    setPersonalWork(false);
     setSearch("");
     setStatusFilter("");
     setBusinessFilter("");
@@ -579,7 +694,15 @@ export default function App({
       data.businesses.find((b) => b.id === id)?.name ?? "Across businesses";
   const centerTasks = data.tasks.filter(
       (t) =>
+        personalWork ||
         page === "Cross-center Work" ||
+        (center === "Operations" &&
+          [
+            "Tasks & Workload",
+            "Cross-center Work",
+            projectModule,
+            ...deliveryModules,
+          ].includes(page)) ||
         (exec && center === "Executive") ||
         t.center === center,
     ),
@@ -588,12 +711,14 @@ export default function App({
     );
   const filteredTasks = centerTasks.filter(
     (t) =>
+      (!personalWork || t.assigneeId === u.id) &&
+      (!taskCenter || t.center === taskCenter) &&
       (!search ||
         `${t.title} ${t.description} ${personName(t.assigneeId)}`
           .toLowerCase()
           .includes(search.toLowerCase())) &&
       (!businessFilter || t.businessId === businessFilter) &&
-      (!statusFilter || t.status === statusFilter) &&
+      taskMatchesStatus(t, statusFilter) &&
       (view !== "Imported tasks" || !!t.importReference),
   );
   const filteredRecords = data.records.filter(
@@ -614,8 +739,66 @@ export default function App({
     (t) => t.userId === u.id && !t.endedAt,
   );
   const activeTask = data.tasks.find((t) => t.id === taskId);
+  const executiveGoalPage =
+    center === "Executive" && goalModules.includes(page);
+  const executiveDecisionPage =
+    page === "Approvals" ||
+    (center === "Executive" && page === "Executive Affairs");
+  const operationsWorkPage =
+    center === "Operations" &&
+    !personalWork &&
+    [
+      "Tasks & Workload",
+      "Cross-center Work",
+      projectModule,
+      ...deliveryModules,
+    ].includes(page);
+  const operationsProcessPage =
+    center === "Operations" && page === processModule;
+  const operationsIssuePage = center === "Operations" && page === issueModule;
+  const operationsToolPage =
+    center === "Operations" &&
+    [
+      "Service Workflows",
+      "Weekly Delivery",
+      "Planning Horizon",
+      "Import Assignments",
+    ].includes(page);
+  const operationsPrimary =
+    operationsWorkPage || operationsProcessPage || operationsIssuePage;
+  const attendanceEnabled = moduleEnabled(
+    data.businesses.find((b) => b.id === data.activeBusinessId)
+      ?.workspaceConfig,
+    "Attendance Tracking",
+  );
+  const marketingPrimary =
+    center === "Marketing" &&
+    ["Brand Portfolio", "Campaign Studio", "Analytics & Insights"].includes(
+      page,
+    );
+  const functionRecordsPage = !!functionRecordGroup(center, page);
+  const financePrimary =
+    center === "Finance" &&
+    [
+      "Finance Register",
+      "Balances Due",
+      "Cash Movements",
+      "Budget Plans",
+      "Reports",
+    ].includes(page);
+  const peopleWorkflowPage =
+    center === "HR" &&
+    ["Talent Management", "Hiring Roles", "Workforce"].includes(page);
   const isModule =
-    modules[center]?.includes(page) && !guidedMarketingModules.includes(page);
+    !peopleWorkflowPage &&
+    !financePrimary &&
+    !functionRecordsPage &&
+    !marketingPrimary &&
+    !executiveGoalPage &&
+    !executiveDecisionPage &&
+    !operationsPrimary &&
+    modules[center]?.includes(page) &&
+    !guidedMarketingModules.includes(page);
   const team = data.users.filter(
     (p) =>
       p.active && ((exec && center === "Executive") || p.center === center),
@@ -633,21 +816,6 @@ export default function App({
     data.isBusinessOwner,
     businessProfile.key,
   );
-  const navItems = [
-    ["Overview", "grid"],
-    ["Tasks & Workload", "tasks"],
-    ["Team", "team"],
-    ["Calendar", "calendar"],
-    ["Approvals", "approval"],
-    ["Inbox", "message"],
-    ["Reports", "report"],
-
-    ...(data.isBusinessOwner &&
-    center === "Executive" &&
-    businessProfile.key === "tax"
-      ? [["ATD Operations", "grid"]]
-      : []),
-  ];
   const taskPages = [
     "Tasks & Workload",
     ...(center === "Operations" &&
@@ -684,11 +852,176 @@ export default function App({
   const availableWorkspacePages = [
     ...new Set([...overviewPages, ...taskPages, ...calendarPages]),
   ];
-  const sidebarGroups = sidebarWorkspaceGroups(availableWorkspacePages, center);
-  const crmPages =
-    workspaceNavigation(availableWorkspacePages, "", center).groups.find(
-      (g) => g.label === "CRM",
-    )?.pages ?? [];
+  function pagesForCenter(value: string) {
+    if (!canCenter(u, value)) return [];
+    return [
+      ...new Set([
+        ...operationsPages(
+          u,
+          value,
+          data!.isBusinessOwner,
+          businessProfile.key,
+        ),
+        ...(modules[value] ?? []).filter(
+          (p) =>
+            !guidedMarketingModules.includes(p) &&
+            moduleEnabled(
+              data!.businesses.find((b) => b.id === data!.activeBusinessId)
+                ?.workspaceConfig,
+              p,
+            ),
+        ),
+        ...revisionPages(u, value).filter((p) =>
+          moduleEnabled(
+            data!.businesses.find((b) => b.id === data!.activeBusinessId)
+              ?.workspaceConfig,
+            p,
+          ),
+        ),
+        "Tasks & Workload",
+        "Reports",
+        ...(value === "HR" ? ["Team"] : []),
+        ...(exec ||
+        u.role === "OPERATIONS_MANAGER" ||
+        u.role === "TECHNOLOGY_LEAD"
+          ? ["Import Assignments"]
+          : []),
+        ...(value === "Operations" && (exec || u.role === "OPERATIONS_MANAGER")
+          ? ["Cross-center Work"]
+          : []),
+        ...(value === "Executive" ? ["Approvals"] : []),
+        ...(data!.isBusinessOwner &&
+        value === "Operations" &&
+        businessProfile.key === "tax"
+          ? ["ATD Operations"]
+          : []),
+      ]),
+    ];
+  }
+  const roleCenters = availableCenters(u);
+  const sidebarFunctions = centerFunctionLinks(center, pagesForCenter(center));
+  const currentFunction = sidebarFunctions.find((item) =>
+    item.related.includes(page),
+  );
+  const pageLabel = personalWork
+    ? "My work"
+    : page === "Overview"
+      ? "Home"
+      : page === "Center Home"
+        ? `${center} overview`
+        : operationsWorkPage
+          ? "Work & delivery"
+          : operationsProcessPage
+            ? "Processes"
+            : operationsIssuePage
+              ? "Issues & risks"
+              : executiveGoalPage
+                ? "Goals & priorities"
+                : executiveDecisionPage && exec
+                  ? "Decisions"
+                  : page === "Clients"
+                    ? "Customers"
+                    : page === "Leads"
+                      ? "Prospects"
+                      : page === "Approvals" && exec
+                        ? "Decisions"
+                        : currentFunction?.page === page
+                          ? currentFunction.label
+                          : page;
+  const openCenter = (value: string) => {
+    setCenter(value);
+    navigate("Center Home");
+  };
+  const openPersonalWork = () => {
+    navigate("Tasks & Workload");
+    setPersonalWork(true);
+  };
+  const openHome = () => {
+    setCenter(exec ? "Executive" : u.center);
+    navigate("Overview");
+  };
+  const openFunction = (value: string, destination: string) => {
+    setCenter(value);
+    navigate(destination);
+  };
+  const openGoal = (id?: string) => {
+    openFunction("Executive", "Business Strategy");
+    setGoalFocus(id ?? null);
+  };
+  const openCustomer = (contact: Workspace["contacts"][number]) => {
+    openFunction(
+      roleCenters.find((value) => pagesForCenter(value).includes("Clients")) ??
+        center,
+      contact.stage === "Client" ? "Clients" : "Leads",
+    );
+    setContactFocus(contact.id);
+  };
+  const openDecision = (id?: string) => {
+    if (exec) setCenter("Executive");
+    navigate("Approvals");
+    setDecisionFocus(id ?? null);
+  };
+  const openOperationsRecord = (record: WorkRecord) => {
+    setCenter("Operations");
+    navigate(
+      isProject(record) || deliveryModules.includes(record.module)
+        ? "Tasks & Workload"
+        : record.module,
+    );
+    if (isProject(record)) setOperationsView("Projects");
+    else if (deliveryModules.includes(record.module))
+      setOperationsView("Delivery");
+    setOperationsFocus(record.id);
+  };
+  const operationsTool = (destination: string, id?: string) => {
+    navigate(destination);
+    setServiceCaseFocus(id);
+  };
+  const startProcess = (record: WorkRecord) =>
+    setDialog({
+      kind: "task",
+      process: record,
+      processRunKey: crypto.randomUUID(),
+    });
+  const openSourceRecord = (record: WorkRecord) => {
+    if (
+      canCenter(u, "Operations") &&
+      (isProject(record) ||
+        (record.center === "Operations" &&
+          [processModule, issueModule, ...deliveryModules].includes(
+            record.module,
+          )))
+    )
+      openOperationsRecord(record);
+    else if (isGoal(record) && exec) openGoal(record.id);
+    else if (isGoal(record) && record.ownerId === u.id)
+      setDialog({ kind: "goal-progress", item: record });
+    else setDialog({ kind: "record", item: record });
+  };
+  const openNotification = async (
+    notification: Workspace["notifications"][number],
+  ) => {
+    await save("read", { id: notification.id }, "Notification read");
+    setShowNotifications(false);
+    if (
+      notification.approvalId &&
+      data!.approvals.some(
+        (approval) => approval.id === notification.approvalId,
+      )
+    )
+      openDecision(`request:${notification.approvalId}`);
+    else if (
+      notification.recordId &&
+      data!.records.some((record) => record.id === notification.recordId)
+    )
+      openSourceRecord(
+        data!.records.find((record) => record.id === notification.recordId)!,
+      );
+    else if (notification.taskId) setTaskId(notification.taskId);
+  };
+  const crmPages = [
+    ...new Set(roleCenters.flatMap((value) => pagesForCenter(value))),
+  ].filter((p) => customerPages.includes(p));
   const clock = data.attendance.find((a) => a.userId === u.id && !a.endedAt);
   const profile = data.users.find((p) => p.id === profileId);
   const headerTitles: Record<string, string> = {
@@ -817,7 +1150,7 @@ export default function App({
           : "nav-item"
       }
       aria-current={page === title && label !== "CRM" ? "page" : undefined}
-      onClick={() => navigate(title)}
+      onClick={() => (title === "Overview" ? openHome() : navigate(title))}
     >
       <Icon name={icon} />
       <span>{label}</span>
@@ -883,98 +1216,150 @@ export default function App({
             ))}
           </select>
         </label>
-        <label className="workspace-select">
-          <span className="workspace-avatar">{center.slice(0, 1)}</span>
-          <span>
-            <small>YOUR WORKSPACE</small>
-            <select
-              aria-label="Center"
-              value={center}
-              onChange={(e) => {
-                setCenter(e.target.value);
-                navigate("Overview");
-              }}
-            >
-              {availableCenters(u).map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </span>
-        </label>
-        <small className="nav-label">WORKSPACE</small>
+        <small className="nav-label">
+          {exec ? "BUSINESS OVERSIGHT" : "YOUR WORKSPACE"}
+        </small>
         <nav aria-label="Main navigation">
-          {navButton("Overview", "grid")}
-          {operationalPages.includes("Management Overview") &&
-            navButton("Management Overview", "grid", "Dashboard")}
-          {crmPages.length > 0 && (
-            <section
-              className="sidebar-crm"
-              aria-label={`${businessProfile.label} CRM`}
-            >
-              {navButton(
-                crmPages.includes("Clients") ? "Clients" : crmPages[0],
-                "team",
-                "CRM",
-              )}
-              <div className="sidebar-crm-links">
-                <span className="sidebar-crm-industry">
-                  {businessProfile.label}
-                </span>
-                {crmPages.map((p) =>
-                  navButton(
-                    p,
-                    p === "Leads" ? "team" : "grid",
-                    p === "Tax Clients"
-                      ? "Tax returns"
-                      : p === "Clients"
-                        ? "Active clients"
-                        : p,
-                  ),
-                )}
-              </div>
-            </section>
+          {navButton("Overview", "grid", "Home")}
+          {exec ? (
+            <>
+              {centerFunctionLinks(
+                "Executive",
+                pagesForCenter("Executive"),
+              ).map((item) => (
+                <button
+                  key={item.label}
+                  className={`nav-item ${center === "Executive" && item.related.includes(page) ? "active" : ""}`}
+                  aria-current={
+                    center === "Executive" && item.related.includes(page)
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => openFunction("Executive", item.page)}
+                >
+                  <Icon
+                    name={item.page === "Approvals" ? "approval" : "tasks"}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              ))}
+              {roleCenters
+                .filter((c) => c !== "Executive")
+                .map((value) => (
+                  <button
+                    key={value}
+                    className={`nav-item ${center === value && !["Overview", "Inbox", "Calendar", "Calendar Planning", "Settings", "Team"].includes(page) && !personalWork && !customerPages.includes(page) ? "active" : ""}`}
+                    aria-current={
+                      center === value && page === "Center Home"
+                        ? "page"
+                        : undefined
+                    }
+                    onClick={() => openCenter(value)}
+                  >
+                    <Icon name="grid" />
+                    <span>{value === "HR" ? "People / HR" : value}</span>
+                  </button>
+                ))}
+            </>
+          ) : (
+            roleCenters.map((value) => {
+              const links = centerFunctionLinks(value, pagesForCenter(value));
+              const renderLink = (destination: string) => {
+                const item = links.find((link) => link.page === destination)!;
+                const active =
+                  !personalWork &&
+                  center === value &&
+                  item.related.includes(page);
+                return (
+                  <button
+                    key={destination}
+                    className={`nav-item ${active ? "active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => openFunction(value, destination)}
+                  >
+                    <Icon name="grid" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              };
+              return roleCenters.length > 1 ? (
+                <SidebarWorkspaceGroup
+                  key={`${data.activeBusinessId}-${value}`}
+                  label={value === "HR" ? "People / HR" : value}
+                  pages={links.map((item) => item.page)}
+                  current={
+                    center === value && !personalWork
+                      ? (currentFunction?.page ?? page)
+                      : ""
+                  }
+                  renderPage={renderLink}
+                />
+              ) : (
+                <section key={value} aria-label={`${value} functions`}>
+                  {links.map((item) => renderLink(item.page))}
+                </section>
+              );
+            })
           )}
-          {sidebarGroups
-            .filter((g) => !["Work and planning", "Calendar"].includes(g.label))
-            .map((g) => (
-              <SidebarWorkspaceGroup
-                key={`${data.activeBusinessId}-${center}-${g.label}`}
-                label={g.label}
-                pages={g.pages}
-                current={page}
-                renderPage={(p) => navButton(p, "grid")}
-              />
-            ))}
-          {navItems
-            .filter(([title]) => title !== "Overview")
-            .map(([title, icon]) => (
-              <div key={title}>
-                {navButton(title, icon)}
-                {title === "Tasks & Workload" &&
-                  sidebarGroups
-                    .filter((g) => g.label === "Work and planning")
-                    .map((g) => (
-                      <SidebarWorkspaceGroup
-                        key={`${data.activeBusinessId}-${center}-planning`}
-                        label="Planning tools"
-                        pages={g.pages}
-                        current={page}
-                        renderPage={(p) => navButton(p, "tasks")}
-                      />
-                    ))}
-                {title === "Calendar" &&
-                  sidebarGroups
-                    .filter((g) => g.label === "Calendar")
-                    .map((g) => (
-                      <div className="sidebar-crm-links" key="calendar-tools">
-                        {g.pages.map((p) => navButton(p, "calendar"))}
-                      </div>
-                    ))}
-              </div>
-            ))}
+          <small className="nav-label">SHARED TOOLS</small>
+          {crmPages.length > 0 && (
+            <button
+              className={`nav-item ${customerPages.includes(page) ? "active" : ""}`}
+              aria-current={customerPages.includes(page) ? "page" : undefined}
+              onClick={() =>
+                openFunction(
+                  roleCenters.find((value) =>
+                    pagesForCenter(value).includes("Clients"),
+                  ) ?? center,
+                  "Clients",
+                )
+              }
+            >
+              <Icon name="team" />
+              <span>Customers</span>
+            </button>
+          )}
+          <button
+            className={`nav-item ${personalWork ? "active" : ""}`}
+            aria-current={personalWork ? "page" : undefined}
+            onClick={openPersonalWork}
+          >
+            <Icon name="tasks" />
+            <span>My work</span>
+          </button>
+          {navButton("Calendar", "calendar")}
+          {navButton("Inbox", "message")}
         </nav>
         <div className="sidebar-bottom">
-          {navButton("Settings", "settings")}
+          <details className="profile-menu">
+            <summary>Profile & settings</summary>
+            {navButton("Settings", "settings", "Account settings")}
+            <button
+              className="nav-item"
+              onClick={() => {
+                setProfileId(u.id);
+                navigate("Team");
+              }}
+            >
+              <Icon name="team" />
+              <span>My profile & attendance</span>
+            </button>
+            {data.isBusinessOwner &&
+              navButton("Team", "team", "Team & business access")}
+            {!exec &&
+              navButton("Approvals", "approval", "My requests & approvals")}
+            {data.isBusinessOwner && (
+              <button
+                className="nav-item"
+                onClick={() =>
+                  openFunction("Executive", "Integration Controls")
+                }
+              >
+                <Icon name="settings" />
+                <span>Integrations</span>
+              </button>
+            )}
+          </details>
           <div className="profile">
             <Avatar person={u} />
             <div>
@@ -1013,7 +1398,7 @@ export default function App({
             <span>/</span>
             <b>{center} Center</b>
             <span>/</span>
-            <span>{page}</span>
+            <span>{pageLabel}</span>
           </div>
           <div className="topbar-actions">
             <span className="connection">
@@ -1055,15 +1440,32 @@ export default function App({
             <div>
               <div className="eyebrow">
                 {center.toUpperCase()} CENTER <span>/</span>{" "}
-                {page.toUpperCase()}
+                {pageLabel.toUpperCase()}
               </div>
-              <h1>{headerTitles[page] ?? page}</h1>
+              <h1>
+                {page === "Overview"
+                  ? exec
+                    ? "Your business, at a glance."
+                    : "Your day, in focus."
+                  : page === "Center Home" ||
+                      executiveGoalPage ||
+                      executiveDecisionPage ||
+                      operationsPrimary ||
+                      personalWork ||
+                      currentFunction?.page === page
+                    ? pageLabel
+                    : (headerTitles[page] ?? page)}
+              </h1>
               <p>
                 {page === "Overview"
                   ? `Welcome back, ${u.name.split(" ")[0]}. Here’s where things stand today.`
-                  : isModule
-                    ? "Plan, own, and track the work that moves your business forward."
-                    : "A connected view of your team and the work ahead."}
+                  : executiveGoalPage
+                    ? "Your business outcomes, owners, and supporting work."
+                    : executiveDecisionPage
+                      ? "Requests, escalations, and recorded outcomes in one place."
+                      : isModule
+                        ? "Plan, own, and track the work that moves your business forward."
+                        : "A connected view of your team and the work ahead."}
               </p>
             </div>
             <div className="heading-action">
@@ -1076,20 +1478,14 @@ export default function App({
                     <Icon name="plus" /> Create task
                   </button>
                 </>
-              ) : ["Tasks & Workload", "Cross-center Work"].includes(page) ? (
+              ) : ["Tasks & Workload", "Cross-center Work"].includes(page) &&
+                !operationsWorkPage ? (
                 <button className="primary" onClick={addTask}>
                   <Icon name="plus" /> Assign work
                 </button>
-              ) : isModule ? (
+              ) : isModule && canAction(u, center, "create") ? (
                 <button className="primary" onClick={addRecord}>
                   <Icon name="plus" /> New record
-                </button>
-              ) : page === "Approvals" ? (
-                <button
-                  className="primary"
-                  onClick={() => setDialog({ kind: "approval" })}
-                >
-                  ＋ Request approval
                 </button>
               ) : page === "Inbox" ? (
                 <button
@@ -1117,12 +1513,143 @@ export default function App({
               </button>
             </div>
           )}
-          <WorkspaceNavigation
-            pages={availableWorkspacePages}
-            current={page}
-            center={center}
-            onNavigate={navigate}
-          />
+          {!["Overview", "Center Home", "Inbox", "Calendar"].includes(page) &&
+            !personalWork &&
+            !executiveGoalPage &&
+            !executiveDecisionPage &&
+            !operationsPrimary &&
+            !operationsToolPage &&
+            !marketingPrimary &&
+            !functionRecordsPage &&
+            !financePrimary &&
+            !peopleWorkflowPage && (
+              <FunctionNavigation
+                pages={[
+                  ...new Set([
+                    ...availableWorkspacePages,
+                    ...pagesForCenter(center),
+                  ]),
+                ]}
+                current={page}
+                center={center}
+                onNavigate={navigate}
+              />
+            )}
+          {operationsToolPage && (
+            <div className="row">
+              <button
+                onClick={() => {
+                  navigate("Tasks & Workload");
+                  setOperationsView(
+                    page === "Service Workflows" ? "Delivery" : "Assignments",
+                  );
+                }}
+              >
+                Back to Work & delivery
+              </button>
+            </div>
+          )}
+          {page === "Calendar" &&
+            calendarPages.includes("Calendar Planning") && (
+              <div className="row">
+                <button onClick={() => navigate("Calendar Planning")}>
+                  Plan recurring work
+                </button>
+              </div>
+            )}
+          {page === "Calendar Planning" && (
+            <button onClick={() => navigate("Calendar")}>
+              Back to Calendar
+            </button>
+          )}
+          {page === "Center Home" && exec && (
+            <>
+              <div className="stats">
+                {[
+                  ["Open work", openTasks.length],
+                  ["Overdue", openTasks.filter(overdue).length],
+                  [
+                    "Blocked",
+                    openTasks.filter((t) => t.status === "Blocked").length,
+                  ],
+                  [
+                    "Completed",
+                    centerTasks.filter((t) => t.status === "Done").length,
+                  ],
+                ].map(([label, count]) => (
+                  <button
+                    className="stat"
+                    key={label}
+                    onClick={() => {
+                      navigate("Tasks & Workload");
+                      if (center !== "Executive") setTaskCenter(center);
+                      if (label === "Open work") setStatusFilter("Open");
+                      if (label === "Overdue") setStatusFilter("Overdue");
+                      if (label === "Blocked") setStatusFilter("Blocked");
+                      if (label === "Completed") setStatusFilter("Done");
+                    }}
+                  >
+                    <span>{label}</span>
+                    <strong>{count}</strong>
+                    <small>Inspect supporting work</small>
+                  </button>
+                ))}
+              </div>
+              <CenterSummary
+                data={data}
+                center={center}
+                openRecord={(record) =>
+                  setDialog({ kind: "record", item: record })
+                }
+                openPage={navigate}
+                openLegacy={(destination) =>
+                  openFunction("Executive", destination)
+                }
+              />
+              <section className="panel padded">
+                <h2>Exceptions & priorities</h2>
+                <p>
+                  Review outstanding commitments and inspect the work behind
+                  this center.
+                </p>
+                {taskTable(
+                  [...openTasks]
+                    .sort((a, b) => Number(overdue(b)) - Number(overdue(a)))
+                    .slice(0, 5),
+                  true,
+                )}
+              </section>
+              <section className="panel padded">
+                <h2>Management actions</h2>
+                <div className="row">
+                  <button onClick={addTask}>Assign work</button>
+                  <button
+                    onClick={() => openFunction("Executive", "Approvals")}
+                  >
+                    Review decisions
+                  </button>
+                  <button onClick={() => navigate("Reports")}>
+                    View performance report
+                  </button>
+                </div>
+              </section>
+              <details className="function-tools">
+                <summary>Inspect {center} records & tools</summary>
+                <div className="row">
+                  {centerFunctionLinks(center, pagesForCenter(center))
+                    .flatMap((item) => item.related)
+                    .map((destination) => (
+                      <button
+                        key={destination}
+                        onClick={() => navigate(destination)}
+                      >
+                        {destination}
+                      </button>
+                    ))}
+                </div>
+              </details>
+            </>
+          )}
           {page === "Calendar Planning" && (
             <ScheduleWorkspace
               data={data}
@@ -1133,6 +1660,43 @@ export default function App({
           )}
           {page === "Import Assignments" && (
             <BacklogImport data={data} save={save} busy={busy} error={error} />
+          )}
+          {peopleWorkflowPage && (
+            <PeopleWorkflows
+              key={page}
+              data={data}
+              page={page}
+              open={(item, draft) => setDialog({ kind: "record", item, draft })}
+              save={save}
+              busy={busy}
+            />
+          )}
+          {financePrimary && (
+            <FinanceCenter
+              key={page}
+              data={data}
+              page={page}
+              open={(item, draft) => setDialog({ kind: "record", item, draft })}
+              navigate={navigate}
+            />
+          )}
+          {functionRecordsPage && (
+            <FunctionRecords
+              key={`${center}-${page}`}
+              data={data}
+              center={center}
+              page={page}
+              open={(item, draft) => setDialog({ kind: "record", item, draft })}
+              navigate={navigate}
+            />
+          )}
+          {marketingPrimary && (
+            <MarketingCenter
+              data={data}
+              page={page}
+              open={(item, draft) => setDialog({ kind: "record", item, draft })}
+              navigate={navigate}
+            />
           )}
           {page === "Email Marketing" && (
             <EmailMarketing
@@ -1161,7 +1725,9 @@ export default function App({
           {!["Content Calendar", "Email Marketing"].includes(page) &&
             revisionPages(u, center).includes(page) && (
               <RevisionWorkspace
-                key={`${center}-${page}`}
+                initialContactId={contactFocus}
+                initialCaseId={serviceCaseFocus}
+                key={`${center}-${page}-${serviceCaseFocus ?? ""}-${contactFocus ?? ""}`}
                 data={data}
                 center={center}
                 page={page}
@@ -1182,217 +1748,210 @@ export default function App({
               }}
             />
           )}
-          {page === "ATD Operations" && data.isBusinessOwner && (
-            <AtdConsole
-              key={data.activeBusinessId}
-              businessId={data.activeBusinessId}
-            />
-          )}
+          {page === "ATD Operations" &&
+            data.isBusinessOwner &&
+            businessProfile.key === "tax" && (
+              <AtdConsole
+                key={data.activeBusinessId}
+                businessId={data.activeBusinessId}
+              />
+            )}
           {page === "Overview" && (
             <>
-              <section className="panel padded">
-                <div className="row between">
-                  <div>
-                    <h2>
-                      {clock ? "You’re clocked in" : "Ready to start your day?"}
-                    </h2>
-                    <p>
-                      {clock
-                        ? `Started ${new Date(clock.startedAt).toLocaleString()}`
-                        : "Clock in here, then choose what you’re working on."}
-                    </p>
-                  </div>
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      save(
-                        "attendance",
-                        clock ? { stop: true, id: clock.id } : {},
-                        clock ? "Clocked out" : "Clocked in",
-                      )
-                    }
-                  >
-                    {clock ? "Clock out" : "Clock in"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setProfileId(u.id);
-                      navigate("Team");
-                    }}
-                  >
-                    My profile & attendance
-                  </button>
-                </div>
-                <div className="row between">
-                  <p>
-                    {activeTimer
-                      ? `Working on: ${data.tasks.find((t) => t.id === activeTimer.taskId)?.title ?? "Task"}`
-                      : "Choose a task below to track your work."}
-                  </p>
-                  {activeTimer && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        save(
-                          "time",
-                          { stop: true, id: activeTimer.id },
-                          "Timer stopped",
-                        )
-                      }
-                    >
-                      Stop task timer
-                    </button>
-                  )}
-                </div>
-                {taskTable(
-                  data.tasks.filter(
-                    (t) =>
-                      t.assigneeId === u.id &&
-                      !["Done", "Cancelled"].includes(t.status),
-                  ),
-                  true,
-                )}
-              </section>
-              <section className="hero">
-                <div>
-                  <span className="eyebrow">CLARITY AT EVERY LEVEL</span>
-                  <h2>
-                    One connected team.
-                    <br />A clearer path forward.
-                  </h2>
-                  <p>
-                    {openTasks.length} open assignments across{" "}
-                    {exec
-                      ? data.users.filter((p) => p.active).length
-                      : team.length}{" "}
-                    people.
-                    <br />
-                    Every priority has a place. Every update reaches the right
-                    people.
-                  </p>
-                  <button onClick={() => navigate("Tasks & Workload")}>
-                    View your work <span>→</span>
-                  </button>
-                </div>
-                <div className="hero-orbit">
-                  <div className="orbit outer" />
-                  <div className="orbit middle" />
-                  <div className="orbit inner" />
-                  <div className="orbit-core">
-                    b<span>.</span>
-                  </div>
-                  <span className="orbit-tag tag-top">
-                    ↗ Connected operations
-                  </span>
-                  <span className="orbit-tag tag-bottom">
-                    <i /> Live team visibility
-                  </span>
-                </div>
-              </section>
-              <div className="stats">
-                {[
-                  [
-                    "Open assignments",
-                    openTasks.length,
-                    "Work in motion",
-                    "tasks",
-                  ],
-                  [
-                    "Completed tasks",
-                    centerTasks.filter((t) => t.status === "Done").length,
-                    "Deliveries accepted",
-                    "check",
-                  ],
-                  [
-                    "Awaiting decisions",
-                    pending.length,
-                    "Requests in your queue",
-                    "approval",
-                  ],
-                  [
-                    "Needs attention",
-                    openTasks.filter(overdue).length,
-                    "Past the target date",
-                    "clock",
-                  ],
-                ].map(([label, value, detail, icon]) => (
-                  <button
-                    className="stat"
-                    key={label}
-                    onClick={() => {
-                      navigate(
-                        label === "Awaiting decisions"
-                          ? "Approvals"
-                          : "Tasks & Workload",
-                      );
-                      if (label === "Completed tasks") setStatusFilter("Done");
-                    }}
-                  >
-                    <span>
-                      {label}
-                      <Icon name={String(icon)} />
-                    </span>
-                    <strong>{value}</strong>
-                    <small>{detail}</small>
-                  </button>
-                ))}
-              </div>
-              <div className="dashboard-grid">
-                <section className="panel">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Work that needs your attention</h2>
-                      <p>Your next priorities, all in one place.</p>
+              {exec && (
+                <ExecutiveAttention
+                  data={data}
+                  decisions={openDecision}
+                  goal={openGoal}
+                  review={(approval) =>
+                    setDialog({ kind: "decision", item: approval })
+                  }
+                  task={setTaskId}
+                />
+              )}
+              {!exec && (
+                <>
+                  <section className="panel padded">
+                    <div className="row between">
+                      <div>
+                        <h2>
+                          {!attendanceEnabled
+                            ? "Your workday"
+                            : clock
+                              ? "You’re clocked in"
+                              : "Ready to start your day?"}
+                        </h2>
+                        <p>
+                          {!attendanceEnabled
+                            ? "Review your priorities and assigned work."
+                            : clock
+                              ? `Started ${new Date(clock.startedAt).toLocaleString()}`
+                              : "Clock in here, then choose what you’re working on."}
+                        </p>
+                      </div>
+                      {attendanceEnabled && (
+                        <button
+                          className="primary"
+                          disabled={busy}
+                          onClick={() =>
+                            save(
+                              "attendance",
+                              clock ? { stop: true, id: clock.id } : {},
+                              clock ? "Clocked out" : "Clocked in",
+                            )
+                          }
+                        >
+                          {clock ? "Clock out" : "Clock in"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => {
+                          setProfileId(u.id);
+                          navigate("Team");
+                        }}
+                      >
+                        My profile & attendance
+                      </button>
                     </div>
-                    <button
-                      className="text-button"
-                      onClick={() => navigate("Tasks & Workload")}
-                    >
-                      View all →
-                    </button>
-                  </div>
-                  {taskTable(
-                    [...openTasks.filter((t) => t.assigneeId !== u.id)]
-                      .sort((a, b) =>
-                        (a.dueDate ?? "9999").localeCompare(
-                          b.dueDate ?? "9999",
-                        ),
-                      )
-                      .slice(0, 5),
-                    true,
-                  )}
-                </section>
-                <section className="panel activity">
-                  <div className="panel-heading">
-                    <div>
-                      <h2>Latest activity</h2>
-                      <p>The business keeps moving.</p>
+                    <div className="row between">
+                      <p>
+                        {activeTimer
+                          ? `Working on: ${data.tasks.find((t) => t.id === activeTimer.taskId)?.title ?? "Task"}`
+                          : "Choose a task below to track your work."}
+                      </p>
+                      {activeTimer && (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            save(
+                              "time",
+                              { stop: true, id: activeTimer.id },
+                              "Timer stopped",
+                            )
+                          }
+                        >
+                          Stop task timer
+                        </button>
+                      )}
                     </div>
-                    <span className="live-dot" />
+                  </section>
+                </>
+              )}
+              {exec && (
+                <ManagementDashboard data={data} title="Business health" />
+              )}
+              {!exec && (
+                <>
+                  <div className="stats">
+                    {[
+                      [
+                        "Open assignments",
+                        openTasks.length,
+                        "Work in motion",
+                        "tasks",
+                      ],
+                      [
+                        "Completed tasks",
+                        centerTasks.filter((t) => t.status === "Done").length,
+                        "Deliveries accepted",
+                        "check",
+                      ],
+                      [
+                        "Awaiting decisions",
+                        pending.length,
+                        "Requests in your queue",
+                        "approval",
+                      ],
+                      [
+                        "Needs attention",
+                        openTasks.filter(overdue).length,
+                        "Past the target date",
+                        "clock",
+                      ],
+                    ].map(([label, value, detail, icon]) => (
+                      <button
+                        className="stat"
+                        key={label}
+                        onClick={() => {
+                          navigate(
+                            label === "Awaiting decisions"
+                              ? "Approvals"
+                              : "Tasks & Workload",
+                          );
+                          if (label === "Completed tasks")
+                            setStatusFilter("Done");
+                        }}
+                      >
+                        <span>
+                          {label}
+                          <Icon name={String(icon)} />
+                        </span>
+                        <strong>{value}</strong>
+                        <small>{detail}</small>
+                      </button>
+                    ))}
                   </div>
-                  {data.activity.length ? (
-                    data.activity.slice(0, 6).map((a) => (
-                      <article className="activity-item" key={a.id}>
-                        <Avatar person={person(a.actorId)} small />
+                  <div className="dashboard-grid">
+                    <section className="panel">
+                      <div className="panel-heading">
                         <div>
-                          <p>
-                            <b>{personName(a.actorId)}</b> ·{" "}
-                            {a.action.toLowerCase()}
-                          </p>
-                          <span>{a.details}</span>
-                          <small>{timeLabel(a.createdAt)}</small>
+                          <h2>Work that needs your attention</h2>
+                          <p>Your next priorities, all in one place.</p>
                         </div>
-                      </article>
-                    ))
-                  ) : (
-                    <Empty
-                      title="A fresh start"
-                      detail="Team activity will appear here as work begins."
-                    />
-                  )}
-                </section>
-              </div>
+                        <button
+                          className="text-button"
+                          onClick={openPersonalWork}
+                        >
+                          View all →
+                        </button>
+                      </div>
+                      {taskTable(
+                        [
+                          ...openTasks.filter(
+                            (t) => exec || t.assigneeId === u.id,
+                          ),
+                        ]
+                          .sort((a, b) =>
+                            (a.dueDate ?? "9999").localeCompare(
+                              b.dueDate ?? "9999",
+                            ),
+                          )
+                          .slice(0, 5),
+                        true,
+                      )}
+                    </section>
+                    <section className="panel activity">
+                      <div className="panel-heading">
+                        <div>
+                          <h2>Latest activity</h2>
+                          <p>The business keeps moving.</p>
+                        </div>
+                        <span className="live-dot" />
+                      </div>
+                      {data.activity.length ? (
+                        data.activity.slice(0, 6).map((a) => (
+                          <article className="activity-item" key={a.id}>
+                            <Avatar person={person(a.actorId)} small />
+                            <div>
+                              <p>
+                                <b>{personName(a.actorId)}</b> ·{" "}
+                                {a.action.toLowerCase()}
+                              </p>
+                              <span>{a.details}</span>
+                              <small>{timeLabel(a.createdAt)}</small>
+                            </div>
+                          </article>
+                        ))
+                      ) : (
+                        <Empty
+                          title="A fresh start"
+                          detail="Team activity will appear here as work begins."
+                        />
+                      )}
+                    </section>
+                  </div>
+                </>
+              )}
               <div className="section-title">
                 <h2>{exec ? "Your business centers" : "Team capacity"}</h2>
                 <span>Aligned people. Shared progress.</span>
@@ -1409,8 +1968,8 @@ export default function App({
                       key={c}
                       className="center-card"
                       onClick={() => {
-                        setCenter(c);
-                        navigate("Tasks & Workload");
+                        if (exec) openCenter(c);
+                        else openFunction(c, "Tasks & Workload");
                       }}
                     >
                       <div>
@@ -1449,156 +2008,376 @@ export default function App({
               </div>
             </>
           )}
-          {["Tasks & Workload", "Cross-center Work"].includes(page) && (
-            <>
-              <div className="tabs">
-                {["List", "Board", "Workload", "Imported tasks"].map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setView(v)}
-                    className={view === v ? "active" : ""}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-              <section className="panel">
-                <div className="toolbar">
-                  <div className="search">
-                    <Icon name="search" />
-                    <input
-                      aria-label="Search tasks"
-                      placeholder="Search assignments or people…"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
-                  <div className="filters">
-                    <select
-                      aria-label="Task status"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                    >
-                      <option value="">All statuses</option>
-                      {taskStatuses.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label="Business filter"
-                      value={businessFilter}
-                      onChange={(e) => setBusinessFilter(e.target.value)}
-                    >
-                      <option value="">All businesses</option>
-                      {data.businesses.map((b) => (
-                        <option value={b.id} key={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={() =>
-                        download(
-                          "bizcore-tasks.csv",
-                          filteredTasks.map(({ comments, ...t }) => ({
-                            ...t,
-                            owner: personName(t.assigneeId),
-                            business: businessName(t.businessId),
-                          })),
+          {operationsWorkPage && (
+            <OperationsWorkDelivery
+              key={`${data.activeBusinessId}-${operationsFocus ?? "work"}`}
+              data={data}
+              view={operationsView}
+              setView={setOperationsView}
+              busy={busy}
+              error={error}
+              save={save}
+              newTask={(project) => setDialog({ kind: "task", project })}
+              openTask={setTaskId}
+              openRecord={openSourceRecord}
+              tool={operationsTool}
+              initialRecordId={operationsFocus}
+            />
+          )}
+          {operationsProcessPage && (
+            <OperationsProcesses
+              key={`${data.activeBusinessId}-${operationsFocus ?? "processes"}`}
+              data={data}
+              busy={busy}
+              error={error}
+              save={save}
+              start={startProcess}
+              openTask={setTaskId}
+              initialRecordId={operationsFocus}
+            />
+          )}
+          {operationsIssuePage && (
+            <OperationsIssues
+              key={`${data.activeBusinessId}-${operationsFocus ?? "issues"}`}
+              data={data}
+              busy={busy}
+              error={error}
+              save={save}
+              escalate={(record) =>
+                setDialog({
+                  kind: "approval",
+                  item: record,
+                  requestKind: "Escalation",
+                })
+              }
+              decision={(id) => openDecision(`request:${id}`)}
+              openTask={setTaskId}
+              openRecord={openSourceRecord}
+              initialRecordId={operationsFocus}
+            />
+          )}
+          {(operationsWorkPage ||
+            ["Tasks & Workload", "Cross-center Work"].includes(page)) &&
+            (!operationsWorkPage || operationsView === "Assignments") && (
+              <>
+                {personalWork && (
+                  <section className="panel padded">
+                    <h2>My attendance</h2>
+                    {exec && (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          save(
+                            "attendance",
+                            clock ? { stop: true, id: clock.id } : {},
+                            clock ? "Clocked out" : "Clocked in",
+                          )
+                        }
+                      >
+                        {clock ? "Clock out" : "Clock in"}
+                      </button>
+                    )}
+                    <p>
+                      {clock
+                        ? `Clocked in since ${timeLabel(clock.startedAt)}`
+                        : "You’re clocked out. Clock in from Home."}
+                    </p>
+                    <details>
+                      <summary>Attendance history</summary>
+                      {data.attendance
+                        .filter((entry) => entry.userId === u.id)
+                        .slice(0, 20)
+                        .map((entry) => (
+                          <p key={entry.id}>
+                            {timeLabel(entry.startedAt)} ·{" "}
+                            {entry.endedAt
+                              ? timeLabel(entry.endedAt)
+                              : "In progress"}
+                          </p>
+                        ))}
+                    </details>
+                  </section>
+                )}
+                {personalWork && (
+                  <section className="panel padded">
+                    <h2>Other assigned responsibilities</h2>
+                    <p>
+                      Open the original record to review or complete the next
+                      action.
+                    </p>
+                    <div className="row">
+                      {data.records
+                        .filter(
+                          (record) =>
+                            record.ownerId === u.id &&
+                            !record.archived &&
+                            !["Completed", "Rejected"].includes(record.status),
                         )
-                      }
-                    >
-                      Export CSV
-                    </button>
-                  </div>
-                </div>
-                {["List", "Imported tasks"].includes(view) ? (
-                  taskTable(filteredTasks)
-                ) : view === "Board" ? (
-                  <div className="board">
-                    {taskStatuses
-                      .filter((s) => s !== "Cancelled")
-                      .map((s) => (
-                        <section className="board-column" key={s}>
-                          <h3>
-                            {s}
-                            <span>
-                              {
-                                filteredTasks.filter((t) => t.status === s)
-                                  .length
-                              }
-                            </span>
-                          </h3>
-                          {filteredTasks
-                            .filter((t) => t.status === s)
-                            .map((t) => (
-                              <button
-                                key={t.id}
-                                className="board-card"
-                                onClick={() => setTaskId(t.id)}
-                              >
-                                <Badge value={t.priority} />
-                                <h4>{t.title}</h4>
-                                <small>{businessName(t.businessId)}</small>
-                                <div>
-                                  <Avatar person={person(t.assigneeId)} small />
-                                  <span className={overdue(t) ? "danger" : ""}>
-                                    {dateLabel(t.dueDate)}
-                                  </span>
-                                </div>
-                              </button>
-                            ))}
-                        </section>
-                      ))}
-                  </div>
-                ) : (
-                  <div className="workloads">
-                    {team.map((p) => {
-                      const work = filteredTasks.filter(
-                          (t) =>
-                            t.assigneeId === p.id &&
-                            !["Done", "Cancelled"].includes(t.status),
-                        ),
-                        hours = work.reduce(
-                          (sum, t) => sum + t.estimatedHours,
-                          0,
-                        );
-                      return (
-                        <article key={p.id}>
-                          <div className="person-inline">
-                            <Avatar person={p} />
-                            <div>
-                              <h3>{p.name}</h3>
-                              <small>{p.title}</small>
-                            </div>
-                          </div>
-                          <div className="capacity">
-                            <span>
-                              {work.length} open assignments · {hours}h
-                              estimated / {p.weeklyHours}h weekly capacity
-                            </span>
-                            <div
-                              className={`progress ${hours > p.weeklyHours ? "over" : ""}`}
-                            >
-                              <i
-                                style={{
-                                  width: `${Math.min(100, (hours / Math.max(1, p.weeklyHours)) * 100)}%`,
-                                }}
-                              />
-                            </div>
-                            <small>
-                              All open estimates; not a date-scoped weekly
-                              schedule.
-                            </small>
-                          </div>
-                        </article>
-                      );
-                    })}
+                        .map((record) => (
+                          <button
+                            key={record.id}
+                            onClick={() => openSourceRecord(record)}
+                          >
+                            {record.title} ·{" "}
+                            {isGoal(record) ? "Goal" : record.module}
+                          </button>
+                        ))}
+                      {pending
+                        .filter((approval) => approval.approverId === u.id)
+                        .map((approval) => (
+                          <button
+                            key={approval.id}
+                            onClick={() =>
+                              openDecision(`request:${approval.id}`)
+                            }
+                          >
+                            {approval.title} · Decision requested
+                          </button>
+                        ))}
+                      {data.contacts
+                        .filter(
+                          (contact) =>
+                            contact.ownerId === u.id &&
+                            !contact.archived &&
+                            contact.followUpAt,
+                        )
+                        .map((contact) => (
+                          <button
+                            key={contact.id}
+                            onClick={() => openCustomer(contact)}
+                          >
+                            Follow up: {contact.name} ·{" "}
+                            {dateLabel(contact.followUpAt)}
+                          </button>
+                        ))}
+                    </div>
+                    {!data.records.some(
+                      (record) =>
+                        record.ownerId === u.id &&
+                        !record.archived &&
+                        !["Completed", "Rejected"].includes(record.status),
+                    ) &&
+                      !pending.some(
+                        (approval) => approval.approverId === u.id,
+                      ) &&
+                      !data.contacts.some(
+                        (contact) =>
+                          contact.ownerId === u.id &&
+                          !contact.archived &&
+                          contact.followUpAt,
+                      ) && <p>No other assigned responsibilities.</p>}
+                  </section>
+                )}
+                {!personalWork && (
+                  <div className="row">
+                    <button onClick={openPersonalWork}>My assigned work</button>
+                    {pagesForCenter(center).includes("Import Assignments") && (
+                      <button onClick={() => navigate("Import Assignments")}>
+                        Import assignments
+                      </button>
+                    )}
                   </div>
                 )}
-              </section>
-            </>
-          )}
+
+                <div className="tabs">
+                  {[
+                    "List",
+                    "Board",
+                    "Timeline",
+                    "Workload",
+                    ...(!operationsWorkPage ? ["Imported tasks"] : []),
+                  ].map((v) => (
+                    <button
+                      key={v}
+                      onClick={() => setView(v)}
+                      className={view === v ? "active" : ""}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+                <section className="panel">
+                  <div className="toolbar">
+                    <div className="search">
+                      <Icon name="search" />
+                      <input
+                        aria-label="Search tasks"
+                        placeholder="Search assignments or people…"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </div>
+                    <div className="filters">
+                      <select
+                        aria-label="Work center"
+                        value={taskCenter}
+                        onChange={(event) => setTaskCenter(event.target.value)}
+                      >
+                        <option value="">All accessible centers</option>
+                        {[
+                          ...new Set(data.tasks.map((task) => task.center)),
+                        ].map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Task status"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                      >
+                        <option value="">All statuses</option>
+                        <option value="Open">Open work</option>
+                        <option value="Overdue">Overdue</option>
+                        <option value="Exceptions">Overdue or blocked</option>
+                        {taskStatuses.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Business filter"
+                        value={businessFilter}
+                        onChange={(e) => setBusinessFilter(e.target.value)}
+                      >
+                        <option value="">All businesses</option>
+                        {data.businesses.map((b) => (
+                          <option value={b.id} key={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() =>
+                          download(
+                            "bizcore-tasks.csv",
+                            filteredTasks.map(({ comments, ...t }) => ({
+                              ...t,
+                              owner: personName(t.assigneeId),
+                              business: businessName(t.businessId),
+                            })),
+                          )
+                        }
+                      >
+                        Export CSV
+                      </button>
+                    </div>
+                  </div>
+                  {["List", "Imported tasks"].includes(view) ? (
+                    taskTable(filteredTasks)
+                  ) : view === "Timeline" ? (
+                    <ol className="work-timeline">
+                      {[...filteredTasks]
+                        .sort((a, b) =>
+                          (a.dueDate ?? "9999").localeCompare(
+                            b.dueDate ?? "9999",
+                          ),
+                        )
+                        .map((task) => (
+                          <li key={task.id}>
+                            <button onClick={() => setTaskId(task.id)}>
+                              <strong>
+                                {task.dueDate?.slice(0, 10) || "Unscheduled"}
+                              </strong>
+                              <span>{task.title}</span>
+                              <small>
+                                {personName(task.assigneeId)} · {task.status}
+                              </small>
+                            </button>
+                          </li>
+                        ))}
+                      {!filteredTasks.length && (
+                        <li>No assignments match this view.</li>
+                      )}
+                    </ol>
+                  ) : view === "Board" ? (
+                    <div className="board">
+                      {taskStatuses
+                        .filter((s) => s !== "Cancelled")
+                        .map((s) => (
+                          <section className="board-column" key={s}>
+                            <h3>
+                              {s}
+                              <span>
+                                {
+                                  filteredTasks.filter((t) => t.status === s)
+                                    .length
+                                }
+                              </span>
+                            </h3>
+                            {filteredTasks
+                              .filter((t) => t.status === s)
+                              .map((t) => (
+                                <button
+                                  key={t.id}
+                                  className="board-card"
+                                  onClick={() => setTaskId(t.id)}
+                                >
+                                  <Badge value={t.priority} />
+                                  <h4>{t.title}</h4>
+                                  <small>{businessName(t.businessId)}</small>
+                                  <div>
+                                    <Avatar
+                                      person={person(t.assigneeId)}
+                                      small
+                                    />
+                                    <span
+                                      className={overdue(t) ? "danger" : ""}
+                                    >
+                                      {dateLabel(t.dueDate)}
+                                    </span>
+                                  </div>
+                                </button>
+                              ))}
+                          </section>
+                        ))}
+                    </div>
+                  ) : (
+                    <div className="workloads">
+                      {(personalWork ? [u] : team).map((p) => {
+                        const work = filteredTasks.filter(
+                            (t) =>
+                              t.assigneeId === p.id &&
+                              !["Done", "Cancelled"].includes(t.status),
+                          ),
+                          hours = work.reduce(
+                            (sum, t) => sum + t.estimatedHours,
+                            0,
+                          );
+                        return (
+                          <article key={p.id}>
+                            <div className="person-inline">
+                              <Avatar person={p} />
+                              <div>
+                                <h3>{p.name}</h3>
+                                <small>{p.title}</small>
+                              </div>
+                            </div>
+                            <div className="capacity">
+                              <span>
+                                {work.length} open assignments · {hours}h
+                                estimated / {p.weeklyHours}h weekly capacity
+                              </span>
+                              <div
+                                className={`progress ${hours > p.weeklyHours ? "over" : ""}`}
+                              >
+                                <i
+                                  style={{
+                                    width: `${Math.min(100, (hours / Math.max(1, p.weeklyHours)) * 100)}%`,
+                                  }}
+                                />
+                              </div>
+                              <small>
+                                All open estimates; not a date-scoped weekly
+                                schedule.
+                              </small>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
           {page === "Team" && (
             <>
               {profile && (
@@ -1753,7 +2532,50 @@ export default function App({
               <div className="toolbar">
                 <div>
                   <h2>Work calendar</h2>
-                  <p>Task deadlines and scheduled center records.</p>
+                  <p>
+                    Your permitted deadlines and scheduled activities across
+                    centers.
+                  </p>
+                  <div className="row">
+                    <label>
+                      Center
+                      <select
+                        aria-label="Calendar center"
+                        value={calendarCenter}
+                        onChange={(e) => setCalendarCenter(e.target.value)}
+                      >
+                        <option value="">All permitted centers</option>
+                        {[
+                          ...new Set([
+                            ...roleCenters,
+                            ...data.tasks.map((task) => task.center),
+                            ...data.records.map((record) => record.center),
+                          ]),
+                        ].map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Show
+                      <select
+                        aria-label="Calendar layer"
+                        value={calendarLayer}
+                        onChange={(e) => setCalendarLayer(e.target.value)}
+                      >
+                        {[
+                          "All",
+                          "Assignments",
+                          "Scheduled records",
+                          "Business dates",
+                          "Availability",
+                          "Customer follow-ups",
+                        ].map((value) => (
+                          <option key={value}>{value}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
                 <Input label="Month">
                   <input
@@ -1790,7 +2612,11 @@ export default function App({
                             <>
                               <span>{day}</span>
                               {scheduleOccurrences(
-                                data.scheduleSeries,
+                                ["All", "Business dates"].includes(
+                                  calendarLayer,
+                                ) && !calendarCenter
+                                  ? data.scheduleSeries
+                                  : [],
                                 d,
                                 d,
                               ).map((event) => (
@@ -1801,8 +2627,16 @@ export default function App({
                                   {event.title}
                                 </small>
                               ))}
-                              {centerTasks
-                                .filter((t) => dateValue(t.dueDate) === d)
+                              {data.tasks
+                                .filter(
+                                  (t) =>
+                                    ["All", "Assignments"].includes(
+                                      calendarLayer,
+                                    ) &&
+                                    (!calendarCenter ||
+                                      t.center === calendarCenter) &&
+                                    dateValue(t.dueDate) === d,
+                                )
                                 .map((t) => (
                                   <button
                                     key={t.id}
@@ -1812,10 +2646,41 @@ export default function App({
                                     {t.title}
                                   </button>
                                 ))}
+                              {["All", "Customer follow-ups"].includes(
+                                calendarLayer,
+                              ) &&
+                                (!calendarCenter ||
+                                  ["Operations", "Marketing"].includes(
+                                    calendarCenter,
+                                  )) &&
+                                data.contacts
+                                  .filter(
+                                    (c) =>
+                                      !c.archived &&
+                                      String(c.followUpAt ?? "").slice(
+                                        0,
+                                        10,
+                                      ) === d,
+                                  )
+                                  .map((contact) => (
+                                    <button
+                                      className="calendar-event"
+                                      key={`contact-${contact.id}`}
+                                      onClick={() => openCustomer(contact)}
+                                    >
+                                      Follow up: {contact.name}
+                                    </button>
+                                  ))}
                               {data.records
                                 .filter(
                                   (r) =>
-                                    r.center === center &&
+                                    (["All", "Scheduled records"].includes(
+                                      calendarLayer,
+                                    ) ||
+                                      (calendarLayer === "Availability" &&
+                                        r.module === "Workforce")) &&
+                                    (!calendarCenter ||
+                                      r.center === calendarCenter) &&
                                     !r.archived &&
                                     (String(
                                       r.fields.scheduledAt ||
@@ -1823,17 +2688,20 @@ export default function App({
                                         "",
                                     ).slice(0, 10) === d ||
                                       dateValue(r.dueDate) === d ||
-                                      String(r.fields.start ?? "").slice(
-                                        0,
-                                        10,
-                                      ) === d),
+                                      (r.module === "Workforce" &&
+                                      r.fields.start &&
+                                      r.fields.end
+                                        ? String(r.fields.start) <= d &&
+                                          String(r.fields.end) >= d
+                                        : String(r.fields.start ?? "").slice(
+                                            0,
+                                            10,
+                                          ) === d)),
                                 )
                                 .map((r) => (
                                   <button
                                     key={r.id}
-                                    onClick={() =>
-                                      setDialog({ kind: "record", item: r })
-                                    }
+                                    onClick={() => openSourceRecord(r)}
                                     className="calendar-event record-event"
                                   >
                                     {r.title}
@@ -1849,110 +2717,103 @@ export default function App({
               </div>
             </section>
           )}
-          {page === "Approvals" && (
-            <>
-              <div className="tabs">
-                {["", "Pending", "Approved", "Rejected"].map((s) => (
-                  <button
-                    key={s}
-                    className={statusFilter === s ? "active" : ""}
-                    onClick={() => setStatusFilter(s)}
-                  >
-                    {s || "All requests"}
-                    {s === "Pending" && ` (${pending.length})`}
-                  </button>
-                ))}
-              </div>
-              <div className="approval-list">
-                {data.approvals
-                  .filter((a) => !statusFilter || a.status === statusFilter)
-                  .map((a) => (
-                    <section className="panel approval-card" key={a.id}>
-                      <div className="approval-main">
-                        <div className="approval-icon">
-                          <Icon name="approval" />
-                        </div>
-                        <div>
-                          <div className="row">
-                            <h2>{a.title}</h2>
-                            <Badge value={a.status} />
-                          </div>
-                          <p className="preserve">{a.description}</p>
-                          <small>
-                            Requested by {personName(a.requesterId)} · Reviewer:{" "}
-                            {personName(a.approverId)} ·{" "}
-                            {dateLabel(a.createdAt)}
-                          </small>
-                          {a.decisionNote && (
-                            <div className="decision-note">
-                              <b>Decision rationale</b>
-                              <p>{a.decisionNote}</p>
-                            </div>
-                          )}
-                          {a.recordId &&
-                            data.records.find((r) => r.id === a.recordId) && (
-                              <button
-                                className="text-button"
-                                onClick={() =>
-                                  setDialog({
-                                    kind: "record",
-                                    item: data.records.find(
-                                      (r) => r.id === a.recordId,
-                                    ),
-                                  })
-                                }
-                              >
-                                View source record →
-                              </button>
-                            )}
-                        </div>
-                      </div>
-                      {(exec || u.role === "OPERATIONS_MANAGER") &&
-                        a.approverId === u.id &&
-                        a.status === "Pending" && (
-                          <button
-                            className="primary"
-                            onClick={() =>
-                              setDialog({ kind: "decision", item: a })
-                            }
-                          >
-                            Review request →
-                          </button>
-                        )}
-                    </section>
-                  ))}
-                {!data.approvals.some(
-                  (a) => !statusFilter || a.status === statusFilter,
-                ) && (
-                  <section className="panel">
-                    <Empty
-                      title="No requests here"
-                      detail="Request an executive decision, or submit a center record for approval."
-                    />
-                  </section>
-                )}
-              </div>
-            </>
+          {executiveGoalPage && (
+            <ExecutiveGoals
+              key={`${data.activeBusinessId}-${goalFocus ?? "goals"}`}
+              data={data}
+              busy={busy}
+              error={error}
+              save={save}
+              initialGoalId={goalFocus}
+              openTask={setTaskId}
+              openRecord={openSourceRecord}
+            />
+          )}
+          {executiveDecisionPage && (
+            <ExecutiveDecisions
+              key={data.activeBusinessId}
+              data={data}
+              busy={busy}
+              error={error}
+              save={save}
+              request={() => setDialog({ kind: "approval" })}
+              review={(approval) =>
+                setDialog({ kind: "decision", item: approval })
+              }
+              openRecord={openSourceRecord}
+              openTask={setTaskId}
+              focusId={decisionFocus}
+            />
           )}
           {page === "Inbox" && (
             <>
-              <div className="tabs">
-                {["Received", "Sent"].map((t) => (
-                  <button
-                    key={t}
-                    className={inboxTab === t ? "active" : ""}
-                    onClick={() => setInboxTab(t)}
-                  >
-                    {t}
+              {operationalPages.includes("Company Communications") && (
+                <details className="function-tools">
+                  <summary>Business communication tools</summary>
+                  <button onClick={() => navigate("Company Communications")}>
+                    Company email activity
                   </button>
-                ))}
+                </details>
+              )}
+              <div className="tabs" aria-label="Inbox views">
+                <button
+                  className={inboxTab !== "Notifications" ? "active" : ""}
+                  aria-pressed={inboxTab !== "Notifications"}
+                  onClick={() => setInboxTab("Received")}
+                >
+                  Messages
+                </button>
+                <button
+                  className={inboxTab === "Notifications" ? "active" : ""}
+                  aria-pressed={inboxTab === "Notifications"}
+                  onClick={() => setInboxTab("Notifications")}
+                >
+                  Notifications
+                </button>
               </div>
+              {inboxTab !== "Notifications" && (
+                <div className="row">
+                  {["Received", "Sent"].map((value) => (
+                    <button
+                      key={value}
+                      aria-pressed={inboxTab === value}
+                      onClick={() => setInboxTab(value)}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              )}
               <section className="panel">
+                {inboxTab === "Notifications" && (
+                  <div className="padded">
+                    <button
+                      onClick={() =>
+                        save("read", {}, "Notifications marked as read")
+                      }
+                    >
+                      Mark all as read
+                    </button>
+                    {data.notifications.map((notification) => (
+                      <button
+                        className={`notification-item ${notification.readAt ? "" : "unread"}`}
+                        key={notification.id}
+                        onClick={() => openNotification(notification)}
+                      >
+                        <p>{notification.title}</p>
+                        <small>{timeLabel(notification.createdAt)}</small>
+                      </button>
+                    ))}
+                    {!data.notifications.length && <p>No notifications.</p>}
+                  </div>
+                )}
                 {data.messages
-                  .filter((m) =>
-                    inboxTab === "Received"
-                      ? m.recipientId === u.id
-                      : m.senderId === u.id,
+                  .filter(
+                    (m) =>
+                      inboxTab !== "Notifications" &&
+                      (inboxTab === "Received"
+                        ? m.recipientId === u.id
+                        : m.senderId === u.id),
                   )
                   .map((m) => (
                     <article
@@ -2156,7 +3017,7 @@ export default function App({
               )}
             </section>
           )}
-          {page === "Reports" && (
+          {page === "Reports" && !financePrimary && (
             <>
               <div className="stats">
                 {[
@@ -2305,8 +3166,17 @@ export default function App({
             </>
           )}
           {page === "Settings" && (
+            <WorkspaceConfiguration
+              key={`${data.activeBusinessId}-${data.businesses.find((b) => b.id === data.activeBusinessId)?.workspaceVersion}`}
+              data={data}
+              save={save}
+              busy={busy}
+              open={(item, draft) => setDialog({ kind: "record", item, draft })}
+            />
+          )}
+          {page === "Settings" && (
             <div className="settings-grid">
-              {data.isBusinessOwner && (
+              {data.isBusinessOwner && businessProfile.key === "tax" && (
                 <AtdConsole
                   key={data.activeBusinessId}
                   businessId={data.activeBusinessId}
@@ -2426,13 +3296,7 @@ export default function App({
             <button
               className={`notification-item ${n.readAt ? "" : "unread"}`}
               key={n.id}
-              onClick={async () => {
-                await save("read", { id: n.id }, "Notification read");
-                if (n.taskId) {
-                  setTaskId(n.taskId);
-                  setShowNotifications(false);
-                }
-              }}
+              onClick={() => openNotification(n)}
             >
               <p>{n.title}</p>
               <small>{timeLabel(n.createdAt)}</small>
@@ -2526,6 +3390,43 @@ export default function App({
                 ◷ Track time
               </button>
             </div>
+            <TaskProcessChecklist
+              key={`${activeTask.id}-${activeTask.version}`}
+              task={activeTask}
+              busy={busy}
+              error={error}
+              save={save}
+            />
+            {data.records.some(
+              (record) =>
+                isProject(record) &&
+                linkedIds(record.fields.linkedTaskIds).includes(activeTask.id),
+            ) && (
+              <section className="panel padded">
+                <h3>Supporting projects</h3>
+                <div className="row">
+                  {data.records
+                    .filter(
+                      (record) =>
+                        isProject(record) &&
+                        linkedIds(record.fields.linkedTaskIds).includes(
+                          activeTask.id,
+                        ),
+                    )
+                    .map((record) => (
+                      <button
+                        key={record.id}
+                        onClick={() => {
+                          setTaskId(null);
+                          openOperationsRecord(record);
+                        }}
+                      >
+                        {record.title}
+                      </button>
+                    ))}
+                </div>
+              </section>
+            )}
             <section className="discussion">
               <h3>
                 Discussion <span>{activeTask.comments.length}</span>
@@ -2572,45 +3473,61 @@ export default function App({
       {dialog && (
         <SidePanel
           title={
-            dialog.kind === "task"
-              ? dialog.item
-                ? "Update assignment"
-                : "Create assignment"
-              : dialog.kind === "record"
-                ? dialog.item
-                  ? "Center record"
-                  : `New ${dialog.draft?.module ?? page} record`
-                : dialog.kind === "user"
+            dialog.kind === "approval" && dialog.requestKind === "Escalation"
+              ? "Request executive decision"
+              : dialog.kind === "goal-progress"
+                ? "Goal progress"
+                : dialog.kind === "task"
                   ? dialog.item
-                    ? "Manage team member"
-                    : "Add team member"
-                  : dialog.kind === "approval"
-                    ? "Request executive approval"
-                    : dialog.kind === "decision"
-                      ? "Review approval request"
-                      : dialog.kind === "message"
-                        ? "New team message"
-                        : dialog.kind === "business"
-                          ? "Business profile"
-                          : "Change password"
+                    ? "Update assignment"
+                    : "Create assignment"
+                  : dialog.kind === "record"
+                    ? dialog.item
+                      ? "Center record"
+                      : `New ${dialog.draft?.module ?? page} record`
+                    : dialog.kind === "user"
+                      ? dialog.item
+                        ? "Manage team member"
+                        : "Add team member"
+                      : dialog.kind === "approval"
+                        ? "Request executive approval"
+                        : dialog.kind === "decision"
+                          ? "Review approval request"
+                          : dialog.kind === "message"
+                            ? "New team message"
+                            : dialog.kind === "business"
+                              ? "Business profile"
+                              : "Change password"
           }
           close={close}
         >
-          <FormContent
-            key={`${dialog.kind}-${dialog.item?.id ?? dialog.draft?.module ?? "new"}`}
-            kind={dialog.kind}
-            item={dialog.item}
-            draft={dialog.draft}
-            openRelated={(item, draft) =>
-              setDialog({ kind: "record", item, draft })
-            }
-            data={data}
-            center={center}
-            page={page}
-            busy={busy}
-            onSave={save}
-            close={close}
-          />
+          {dialog.kind === "goal-progress" ? (
+            <GoalProgress
+              record={dialog.item as WorkRecord}
+              busy={busy}
+              save={save}
+            />
+          ) : (
+            <FormContent
+              key={`${dialog.kind}-${dialog.item?.id ?? dialog.draft?.module ?? "new"}`}
+              kind={dialog.kind}
+              item={dialog.item}
+              draft={dialog.draft}
+              sourceProject={dialog.project}
+              sourceProcess={dialog.process}
+              processRunKey={dialog.processRunKey}
+              requestKind={dialog.requestKind}
+              openRelated={(item, draft) =>
+                setDialog({ kind: "record", item, draft })
+              }
+              data={data}
+              center={center}
+              page={page}
+              busy={busy}
+              onSave={save}
+              close={close}
+            />
+          )}
           {error && (
             <div className="error modal-error" role="alert">
               {error}
@@ -2625,6 +3542,10 @@ function FormContent({
   kind,
   item,
   draft,
+  sourceProject,
+  sourceProcess,
+  processRunKey,
+  requestKind,
   openRelated,
   data,
   center,
@@ -2636,6 +3557,10 @@ function FormContent({
   kind: string;
   item?: Task | WorkRecord | Person | Business | Approval;
   draft?: RecordDraft;
+  sourceProject?: WorkRecord;
+  sourceProcess?: WorkRecord;
+  processRunKey?: string;
+  requestKind?: string;
   openRelated: (item?: WorkRecord, draft?: RecordDraft) => void;
   data: Workspace;
   center: string;
@@ -2645,8 +3570,17 @@ function FormContent({
   close: () => void;
 }) {
   const [selectedCenter, setSelectedCenter] = useState(
-      (item as Task)?.center ?? (draft ? "Marketing" : center),
+      (item as Task)?.center ??
+        (draft
+          ? modules[center]?.includes(draft.module)
+            ? center
+            : (Object.entries(modules).find(([, items]) =>
+                items.includes(draft.module),
+              )?.[0] ?? center)
+          : center),
     ),
+    [approvalSource, setApprovalSource] = useState(""),
+    [approvalKind, setApprovalKind] = useState(requestKind ?? "Approval"),
     [selectedRole, setSelectedRole] = useState(
       (item as Person)?.role ?? "TEAM_MEMBER",
     );
@@ -2663,12 +3597,28 @@ function FormContent({
           (record) => record.id === (item as Approval)?.recordId,
         )
       : undefined;
+  const reviewers = data.users.filter(
+    (person) =>
+      person.active &&
+      person.id !== u.id &&
+      (person.role === "EXECUTIVE" ||
+        (approvalKind === "Approval" &&
+          r?.center === "Marketing" &&
+          r?.module !== "Email Campaigns" &&
+          person.role === "OPERATIONS_MANAGER")),
+  );
   const locked =
     kind === "record" &&
-    !!r &&
-    (["In review", "Approved"].includes(r.status) ||
-      r.fields?.publicationStatus === "Posted" ||
-      !canCenter(u, r.center));
+    (!canAction(u, r?.center ?? selectedCenter, r ? "edit" : "create") ||
+      !moduleEnabled(
+        data.businesses.find((b) => b.id === data.activeBusinessId)
+          ?.workspaceConfig,
+        recordModule,
+      ) ||
+      (!!r &&
+        (["In review", "Approved"].includes(r.status) ||
+          r.fields?.publicationStatus === "Posted" ||
+          !canCenter(u, r.center))));
   const taskManager =
     exec ||
     (manages(u) &&
@@ -2712,6 +3662,17 @@ function FormContent({
     if (item) b.id = item.id;
     if (kind === "task") {
       b.version = t?.version;
+      if (!t && sourceProcess)
+        Object.assign(b, {
+          processId: sourceProcess.id,
+          processVersion: sourceProcess.version,
+          processRunKey,
+        });
+      if (!t && sourceProject)
+        Object.assign(b, {
+          projectId: sourceProject.id,
+          projectVersion: sourceProject.version,
+        });
       b.estimatedHours = Number(b.estimatedHours);
       if (t && !taskManager)
         Object.assign(b, {
@@ -2730,6 +3691,9 @@ function FormContent({
       const fields: Record<string, unknown> = {};
       for (const [key, v] of form.entries())
         if (key.startsWith("field:")) fields[key.slice(6)] = v;
+      for (const field of moduleFields[recordModule] ?? [])
+        if (["task-links", "initiative-links"].includes(field.type ?? ""))
+          fields[field.key] = form.getAll(`field:${field.key}`);
       if (recordModule === "Content Studio") {
         const platforms = form.getAll("field:platforms");
         if (platforms.length) fields.platforms = platforms;
@@ -2769,7 +3733,18 @@ function FormContent({
     if (kind === "approval")
       await onSave(
         "approvals",
-        { ...b, recordId: r?.module ? r.id : undefined },
+        {
+          ...b,
+          recordId: r?.module
+            ? r.id
+            : approvalSource.startsWith("record:")
+              ? approvalSource.slice(7)
+              : undefined,
+          taskId:
+            !r?.module && approvalSource.startsWith("task:")
+              ? approvalSource.slice(5)
+              : undefined,
+        },
         "Request sent to the executive",
       );
     if (kind === "decision")
@@ -2794,10 +3769,22 @@ function FormContent({
     <form className="edit-form" onSubmit={submit}>
       {kind === "task" && (
         <>
+          {sourceProcess && (
+            <p className="info">
+              Starting {sourceProcess.title}, revision{" "}
+              {sourceProcess.fields.revision}. Its steps and instructions are
+              saved with this assignment.
+            </p>
+          )}
+          {sourceProject && (
+            <p className="info">
+              This assignment will support {sourceProject.title}.
+            </p>
+          )}
           <Input label="Assignment title">
             <input
               name="title"
-              defaultValue={t?.title}
+              defaultValue={t?.title ?? sourceProcess?.title}
               required
               maxLength={200}
               disabled={!!t && !taskManager}
@@ -2808,7 +3795,7 @@ function FormContent({
             <textarea
               name="description"
               rows={4}
-              defaultValue={t?.description}
+              defaultValue={t?.description ?? sourceProject?.description}
               disabled={!!t && !taskManager}
             />
           </Input>
@@ -2877,11 +3864,14 @@ function FormContent({
                 {taskStatuses
                   .filter(
                     (s) =>
-                      s !== "Done" ||
-                      t?.status === "Done" ||
-                      (t?.status === "In review" &&
-                        (exec ||
-                          (t.creatorId === u.id && t.assigneeId !== u.id))),
+                      (!sourceProcess ||
+                        !!t ||
+                        !["In review", "Done", "Cancelled"].includes(s)) &&
+                      (s !== "Done" ||
+                        t?.status === "Done" ||
+                        (t?.status === "In review" &&
+                          (exec ||
+                            (t.creatorId === u.id && t.assigneeId !== u.id)))),
                   )
                   .map((s) => (
                     <option key={s}>{s}</option>
@@ -3019,12 +4009,53 @@ function FormContent({
                           </option>
                         ))}
                     </select>
+                  ) : [
+                      "task-links",
+                      "initiative-links",
+                      "record-link",
+                      "task-link",
+                    ].includes(f.type ?? "") ? (
+                    <select
+                      name={`field:${f.key}`}
+                      multiple={["task-links", "initiative-links"].includes(
+                        f.type ?? "",
+                      )}
+                      defaultValue={
+                        ["task-links", "initiative-links"].includes(
+                          f.type ?? "",
+                        )
+                          ? linkedIds(recordFields[f.key])
+                          : String(recordFields[f.key] ?? "")
+                      }
+                    >
+                      {!["task-links", "initiative-links"].includes(
+                        f.type ?? "",
+                      ) && <option value="">No linked source</option>}
+                      {(f.type === "task-links" || f.type === "task-link"
+                        ? data.tasks
+                        : data.records.filter(
+                            (record) =>
+                              record.id !== r?.id &&
+                              (f.type !== "initiative-links" ||
+                                record.module === "Projects & Initiatives"),
+                          )
+                      ).map((source) => (
+                        <option key={source.id} value={source.id}>
+                          {source.title}
+                        </option>
+                      ))}
+                    </select>
                   ) : f.type === "user" ? (
                     <select
                       name={`field:${f.key}`}
-                      defaultValue={recordFields[f.key] ?? u.id}
+                      defaultValue={
+                        recordFields[f.key] ?? (f.required ? u.id : "")
+                      }
                       required={f.required}
                     >
+                      {!f.required && (
+                        <option value="">No linked account</option>
+                      )}
                       {data.users.map((p) => (
                         <option value={p.id} key={p.id}>
                           {p.name} · {p.center}
@@ -3037,11 +4068,60 @@ function FormContent({
                       defaultValue={recordFields[f.key] ?? f.options[0]}
                       required={f.required}
                     >
-                      {f.options.map((o) => (
-                        <option key={o}>{o}</option>
+                      {f.options
+                        .filter(
+                          (o) =>
+                            recordModule !== "Finance Register" ||
+                            f.key !== "kind" ||
+                            o !== "Investment" ||
+                            moduleEnabled(
+                              data.businesses.find(
+                                (b) => b.id === data.activeBusinessId,
+                              )?.workspaceConfig,
+                              "Money & Investments",
+                            ),
+                        )
+                        .filter(
+                          (o) =>
+                            recordModule !== "Talent Management" ||
+                            f.key !== "stage" ||
+                            o !== "Hired" ||
+                            r?.fields.stage === "Hired",
+                        )
+                        .map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                    </select>
+                  ) : f.type === "worker" ? (
+                    <select
+                      name={`field:${f.key}`}
+                      defaultValue={recordFields[f.key] ?? ""}
+                    >
+                      <option value="">No working profile selected</option>
+                      {data.peopleIdentities?.map((person) => (
+                        <option value={person.id} key={person.id}>
+                          {person.title}
+                        </option>
                       ))}
                     </select>
-                  ) : f.type === "textarea" ? (
+                  ) : f.type === "contact" ? (
+                    <select
+                      name={`field:${f.key}`}
+                      defaultValue={String(recordFields[f.key] ?? "")}
+                    >
+                      <option value="">No linked customer</option>
+                      {data.contacts
+                        .filter(
+                          (contact) =>
+                            contact.stage === "Client" && !contact.archived,
+                        )
+                        .map((contact) => (
+                          <option key={contact.id} value={contact.id}>
+                            {contact.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : f.type === "textarea" || f.type === "milestones" ? (
                     <textarea
                       name={`field:${f.key}`}
                       defaultValue={recordFields[f.key] ?? ""}
@@ -3220,6 +4300,24 @@ function FormContent({
               maxLength={200}
             />
           </Input>
+          {!item && (
+            <>
+              <Input label="Team size">
+                <select name="teamSize">
+                  {["Solo", "2–10", "11–50", "51+", "Unspecified"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </Input>
+              <Input label="Operating model">
+                <select name="operatingModel">
+                  {["In person", "Online", "Hybrid", "Unspecified"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </Input>
+            </>
+          )}
           <Input label="Business description">
             <textarea
               name="description"
@@ -3259,10 +4357,69 @@ function FormContent({
       )}
       {kind === "approval" && (
         <>
+          <div className="form-grid">
+            <Input label="Request type">
+              <select
+                name="kind"
+                value={approvalKind}
+                onChange={(event) => {
+                  setApprovalKind(event.target.value);
+                  setApprovalSource("");
+                }}
+              >
+                {decisionKinds.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </Input>
+            <Input label="Priority">
+              <select name="priority" defaultValue="Normal">
+                {executivePriorities.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </Input>
+          </div>
+          {!r?.module && (
+            <Input label="Supporting source">
+              <select
+                value={approvalSource}
+                onChange={(event) => setApprovalSource(event.target.value)}
+              >
+                <option value="">No linked source</option>
+                <optgroup label="Assignments">
+                  {data.tasks.map((task) => (
+                    <option key={task.id} value={`task:${task.id}`}>
+                      {task.title} · {task.center}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Business records">
+                  {data.records
+                    .filter(
+                      (record) =>
+                        !record.archived &&
+                        (approvalKind !== "Approval" ||
+                          (!["In review", "Approved"].includes(record.status) &&
+                            record.fields.publicationStatus !== "Posted")),
+                    )
+                    .map((record) => (
+                      <option key={record.id} value={`record:${record.id}`}>
+                        {record.title} · {record.center}
+                      </option>
+                    ))}
+                </optgroup>
+              </select>
+            </Input>
+          )}
           <Input label="Request title">
             <input
               name="title"
-              defaultValue={r?.module ? `Review: ${r.title}` : ""}
+              defaultValue={
+                r?.module
+                  ? `${approvalKind === "Escalation" ? "Escalation" : "Review"}: ${r.title}`
+                  : ""
+              }
               required
               maxLength={200}
             />
@@ -3286,30 +4443,32 @@ function FormContent({
           </Input>
           <Input
             label={
-              r?.center === "Marketing" && r?.module !== "Email Campaigns"
+              approvalKind === "Approval" &&
+              r?.center === "Marketing" &&
+              r?.module !== "Email Campaigns"
                 ? "Executive or operations reviewer"
                 : "Executive reviewer"
             }
           >
             <select name="approverId" required>
-              {data.users
-                .filter(
-                  (p) =>
-                    p.active &&
-                    (p.role === "EXECUTIVE" ||
-                      (r?.center === "Marketing" &&
-                        p.role === "OPERATIONS_MANAGER" &&
-                        r?.module !== "Email Campaigns")) &&
-                    p.id !== u.id,
-                )
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+              {!reviewers.length && (
+                <option value="">No other reviewer is available</option>
+              )}
+              {reviewers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
             </select>
           </Input>
-          {r?.module && (
+          {!reviewers.length && (
+            <p className="info">
+              {exec
+                ? "No other authorized reviewer is available. You can record a decision directly from Decisions."
+                : "Ask the business owner to assign an executive reviewer."}
+            </p>
+          )}
+          {r?.module && approvalKind === "Approval" && (
             <div className="info">
               Submitting locks this record until a decision is made. The
               decision updates the record and notifies you.
@@ -3320,6 +4479,32 @@ function FormContent({
       {kind === "decision" && (
         <>
           <h3>{(item as Approval)?.title}</h3>
+          <p>
+            {(item as Approval)?.kind ?? "Approval"} ·{" "}
+            {(item as Approval)?.priority ?? "Normal"}
+          </p>
+          {(item as Approval)?.taskId && (
+            <div className="info">
+              {(() => {
+                const task = data.tasks.find(
+                  (entry) => entry.id === (item as Approval)?.taskId,
+                );
+                return task ? (
+                  <>
+                    <strong>{task.title}</strong>
+                    <p>{task.description}</p>
+                    <p>
+                      {task.center} · {task.status}
+                      {task.delayReason ? ` · ${task.delayReason}` : ""}
+                    </p>
+                  </>
+                ) : (
+                  "The source assignment is no longer available."
+                );
+              })()}
+            </div>
+          )}
+
           {reviewSource?.module === "Content Studio" && (
             <ContentPreview record={reviewSource} />
           )}

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { User, Business, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
-import { roles, centers, roleCenter } from "./config";
+import { roles, centers, roleCenter, type CenterPermission } from "./config";
 type BusinessContext = { business: Business; user: User };
 const storage = new AsyncLocalStorage<BusinessContext>();
 export function currentBusiness() {
@@ -39,6 +39,24 @@ export async function businessMember(id: string, selected = businessId()) {
     role: membership.role,
     center: membership.center,
     centerAccess: membership.centerAccess,
+    centerPermissions:
+      (
+        business.workspaceConfig as {
+          permissions?: Record<string, Record<string, CenterPermission>>;
+        } | null
+      )?.permissions?.[u.id] ?? {},
+    teamIds:
+      (business.workspaceConfig as { teams?: Record<string, string[]> } | null)
+        ?.teams?.[u.id] ??
+      (
+        await db.user.findMany({
+          where: {
+            managerId: u.id,
+            memberships: { some: { businessId: selected, active: true } },
+          },
+          select: { id: true },
+        })
+      ).map((person) => person.id),
   };
 }
 export async function withBusiness<T>(
@@ -95,7 +113,7 @@ export async function assertMutationScope(
   // Direct targets and their parent identities are checked before domain logic or status changes.
   let target: string | null | undefined;
   let found = false;
-  if (action === "tasks" && b.id) {
+  if (["tasks", "process-check"].includes(action) && b.id) {
     const x = await db.task.findUnique({ where: { id: String(b.id) } });
     if (x) {
       target = x.businessId;
@@ -120,7 +138,17 @@ export async function assertMutationScope(
     }
   }
   if (
-    ["records", "content-publication", "content-schedule", "content-next-stage", "content-reopen-plan"].includes(action) &&
+    [
+      "operations-records",
+      "goal-progress",
+      "goals",
+      "executive-decisions",
+      "records",
+      "content-publication",
+      "content-schedule",
+      "content-next-stage",
+      "content-reopen-plan",
+    ].includes(action) &&
     b.id
   ) {
     const x = await db.record.findUnique({ where: { id: String(b.id) } });
@@ -128,6 +156,10 @@ export async function assertMutationScope(
       target = x.businessId;
       found = true;
     }
+  }
+  if (action === "approvals" && b.taskId) {
+    const task = await db.task.findUnique({ where: { id: String(b.taskId) } });
+    if (task) await assertEntityBusiness(task.businessId);
   }
   if (action === "approvals" && b.recordId) {
     const x = await db.record.findUnique({ where: { id: String(b.recordId) } });

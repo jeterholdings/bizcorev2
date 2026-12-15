@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { industryProfile } from "@/lib/industries";
 import type { Workspace } from "@/lib/types";
 import type { DashboardView } from "@/lib/operations-types";
 import {
@@ -16,7 +17,13 @@ const labels: Record<string, string> = {
   finance: "Finance overview",
   communication: "Email activity",
 };
-export function ManagementDashboard({ data }: { data: Workspace }) {
+export function ManagementDashboard({
+  data,
+  title = "Management overview",
+}: {
+  data: Workspace;
+  title?: string;
+}) {
   const state = useOperations<DashboardView>(
       data.activeBusinessId,
       "dashboard",
@@ -29,7 +36,7 @@ export function ManagementDashboard({ data }: { data: Workspace }) {
     data.users.find((u) => u.id === id)?.name ?? "Former member";
   return (
     <OperationsFrame
-      title="Management overview"
+      title={title}
       description="A focused operating review for weekly priorities, delivery exceptions, and business activity."
       {...state}
       retry={() => void state.reload()}
@@ -136,10 +143,19 @@ export function ManagementDashboard({ data }: { data: Workspace }) {
             </section>
           )}
           <div className="info">
-            Delivery and workload show up to 100 authorized tasks. Tax figures
-            reflect the bounded ATD preview checked{" "}
-            {formatDate(state.data.freshness)}. Finance uses saved invoices; it
-            does not show a bank balance.
+            Financial summaries reflect recorded invoices and receipts, rather
+            than live bank balances.
+            {industryProfile(
+              data.businesses.find(
+                (business) => business.id === data.activeBusinessId,
+              ) ?? { industry: "" },
+            ).key === "tax" && (
+              <>
+                {" "}
+                Tax figures were last checked {formatDate(state.data.freshness)}
+                .
+              </>
+            )}
           </div>
           {state.data.taxError && (
             <div className="info" role="status">

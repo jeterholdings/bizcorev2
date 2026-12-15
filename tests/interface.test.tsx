@@ -65,6 +65,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     },
   };
   const { default: App } = await import("../app/workspace");
+  const { openWorkspace } = await import("./fixtures/open-workspace");
   try {
     render(createElement(App));
     async function signIn(role: string) {
@@ -82,7 +83,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
         screen.getByRole("button", { name: /Sign in to workspace/ }),
       );
       await screen.findByRole("heading", {
-        name: /Your business, at a glance|Technology, in focus/,
+        name: /Your business, at a glance|Your day, in focus/,
       });
     }
     async function signOut() {
@@ -156,6 +157,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     assert.ok(screen.getAllByText("In review").length);
     await signOut();
     await signIn("executive");
+    await openWorkspace("Tasks & Workload");
     await user.click(
       await screen.findByRole("row", { name: `Open ${prefix} release` }),
     );
@@ -171,11 +173,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
         name: "Close dialog",
       }),
     );
-    await user.selectOptions(screen.getByLabelText("Center"), "HR");
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Payroll & Compensation" },
-    });
-    await screen.findByRole("tab", { name: "Payroll & Compensation" });
+    await openWorkspace("Payroll & Compensation");
     await user.click(screen.getByRole("button", { name: /New record/ }));
     dialog = screen.getByRole("dialog");
     assert.ok(within(dialog).getByLabelText("Team member"));
@@ -183,11 +181,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await user.click(
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
-    await user.selectOptions(screen.getByLabelText("Center"), "Marketing");
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Leads" },
-    });
-    await screen.findByRole("tab", { name: "Leads" });
+    await openWorkspace("Leads");
     await user.click(screen.getByRole("button", { name: "Add lead" }));
     dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), `${prefix} contact`);
@@ -271,10 +265,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       !screen.queryByRole("button", { name: `${prefix} contact` }),
       "Converted relationship leaves Leads",
     );
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Clients" },
-    });
-    await screen.findByRole("tab", { name: "Clients" });
+    await openWorkspace("Clients");
     await screen.findByRole("button", { name: `${prefix} contact` });
     await user.click(screen.getByRole("button", { name: `${prefix} contact` }));
     await screen.findByText((text) =>
@@ -285,11 +276,8 @@ test("Interface connects executive assignment, employee delivery, and executive 
         name: "Close dialog",
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Overview" }));
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Content Calendar" },
-    });
-    await screen.findByRole("tab", { name: "Content Calendar" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await openWorkspace("Content Calendar");
     const week = screen.getByLabelText("Week of") as HTMLInputElement;
     const draftButton = screen.getByRole("button", {
       name: `Draft post for ${week.value}`,
@@ -329,10 +317,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await screen.findByRole("button", {
       name: new RegExp(`${prefix} calendar draft`),
     });
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Email Marketing" },
-    });
-    await screen.findByRole("tab", { name: "Email Marketing" });
+    await openWorkspace("Email Marketing");
     await user.click(screen.getByRole("button", { name: "Templates" }));
     assert.ok(screen.getByRole("heading", { name: "Reusable templates" }));
     await user.click(screen.getByRole("button", { name: "Create template" }));
@@ -341,11 +326,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await user.click(
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
-    await user.selectOptions(screen.getByLabelText("Center"), "Finance");
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Invoices & Reconciliation" },
-    });
-    await screen.findByRole("tab", { name: "Invoices & Reconciliation" });
+    await openWorkspace("Invoices & Reconciliation");
     await user.click(
       screen.getByRole("button", { name: /Record incoming invoice/ }),
     );
@@ -361,16 +342,22 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await user.click(
       within(dialog).getByRole("button", { name: "Close dialog" }),
     );
-    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await user.click(
+      within(
+        screen.getByRole("navigation", { name: "Main navigation" }),
+      ).getByRole("button", { name: "My work" }),
+    );
     await user.click(screen.getByRole("button", { name: "Clock in" }));
     await screen.findByRole("button", { name: "Clock out" });
     await user.click(screen.getByRole("button", { name: "Clock out" }));
     await screen.findByRole("button", { name: "Clock in" });
+    (document.querySelector(".profile-menu") as HTMLDetailsElement).open = true;
     await user.click(
       screen.getByRole("button", { name: "My profile & attendance" }),
     );
     assert.ok(screen.getByRole("heading", { name: "Attendance history" }));
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Account settings" }));
     await user.click(screen.getByRole("button", { name: /Add business/ }));
     dialog = screen.getByRole("dialog");
     await user.type(
@@ -402,7 +389,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
         createdBusinessId,
       ),
     );
-    await user.click(screen.getByRole("button", { name: "Team" }));
+    (document.querySelector(".profile-menu") as HTMLDetailsElement).open = true;
+    await user.click(
+      screen.getByRole("button", { name: "Team & business access" }),
+    );
     await user.type(
       screen.getByLabelText("Team member email"),
       "member@bizcore.local",
@@ -421,8 +411,12 @@ test("Interface connects executive assignment, employee delivery, and executive 
       screen.getByLabelText("Business workspace"),
       createdBusinessId,
     );
-    await screen.findByRole("heading", { name: "Technology, in focus." });
-    await user.click(screen.getByRole("button", { name: "Tasks & Workload" }));
+    await screen.findByRole("heading", { name: "Your day, in focus." });
+    await user.click(
+      within(
+        screen.getByRole("navigation", { name: "Main navigation" }),
+      ).getByRole("button", { name: "My work" }),
+    );
     assert.ok(
       !screen.queryByRole("row", { name: `Open ${prefix} release` }),
       "Other business task must not appear after switching",
@@ -434,8 +428,12 @@ test("Interface connects executive assignment, employee delivery, and executive 
       screen.getByLabelText("Business workspace"),
       originalBusiness.id,
     );
-    await screen.findByRole("heading", { name: "Technology, in focus." });
-    await user.click(screen.getByRole("button", { name: "Tasks & Workload" }));
+    await screen.findByRole("heading", { name: "Your day, in focus." });
+    await user.click(
+      within(
+        screen.getByRole("navigation", { name: "Main navigation" }),
+      ).getByRole("button", { name: "My work" }),
+    );
     await screen.findByRole("row", { name: `Open ${prefix} release` });
   } finally {
     cleanup();
