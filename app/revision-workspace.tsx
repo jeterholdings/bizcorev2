@@ -100,6 +100,8 @@ export function RevisionWorkspace({
   reload,
   workspaceError,
   busy,
+  initialCaseId,
+  initialContactId,
 }: {
   data: Workspace;
   center: string;
@@ -108,11 +110,13 @@ export function RevisionWorkspace({
   reload: () => Promise<void>;
   workspaceError: string;
   busy: boolean;
+  initialCaseId?: string;
+  initialContactId?: string;
 }) {
   const [editor, setEditor] = useState(""),
     [editingId, setEditingId] = useState(""),
     [selectedContact, setSelectedContact] = useState(""),
-    [selectedCase, setSelectedCase] = useState(""),
+    [selectedCase, setSelectedCase] = useState(initialCaseId ?? ""),
     [search, setSearch] = useState(""),
     [business, setBusiness] = useState(""),
     [filter, setFilter] = useState(""),
@@ -303,6 +307,7 @@ export function RevisionWorkspace({
         <CrmWorkspace
           key={`${data.activeBusinessId}-${page}`}
           data={data}
+          initialContactId={initialContactId}
           mode={page === "Leads" ? "leads" : "clients"}
           busy={busy}
           error={workspaceError}

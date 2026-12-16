@@ -14,15 +14,15 @@ Implemented December 13, 2026, following the [implementation pathway](bizcore-im
 
 ## What each screen does
 
-| Screen | Delivered behavior | Source boundary |
-| --- | --- | --- |
-| Leads / Clients | Qualification, loss reason, follow-up queue, versioned edits, conversion with a frozen service workflow | No automatic retention decision from an intake submission |
-| Tax Clients | Search/filter/paginate the source projection, separate tax years, freshness, explicit contact links | Current source is a bounded summary; detailed return actions remain unavailable |
-| Tax Finance | Full paginated source ingestion, per-return invoice upsert, source-change review flags, separate deposit/reconciliation/payout/referral confirmations, paginated imports and command history | Requires current bridge finance scope and explicit processing; no payment execution |
-| Team Portals | Reviewed source identity mappings, cycle prevention, onboarding summaries, local assignment/invitation/access requests | No remote roster API or source invitation/assignment execution exists on inspected main |
-| Company Communications | Company marketing delivery metadata, internal notification read state, completed external communication metadata; cancel unattempted queued campaign email as owner | No remote transactional notification feed, provider delivery webhook, or remote resend/pause implementation |
-| Management Overview | Authorized task delivery/exceptions, workload estimates, scoped tax/finance/email aggregates, persisted widget selection/order/width and task filters | Counts identify bounded previews; financial totals are recorded invoices, not bank balances |
-| Integration Controls | Business flags, versioned capability grants, source support registry | Owner-only; tokens stay in the existing encrypted ATD connection |
+| Screen                 | Delivered behavior                                                                                                                                                                           | Source boundary                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Leads / Clients        | Qualification, loss reason, follow-up queue, versioned edits, conversion with a frozen service workflow                                                                                      | No automatic retention decision from an intake submission                                                   |
+| Tax Clients            | Search/filter/paginate the source projection, separate tax years, freshness, explicit contact links                                                                                          | Current source is a bounded summary; detailed return actions remain unavailable                             |
+| Tax Finance            | Full paginated source ingestion, per-return invoice upsert, source-change review flags, separate deposit/reconciliation/payout/referral confirmations, paginated imports and command history | Requires current bridge finance scope and explicit processing; no payment execution                         |
+| Team Portals           | Reviewed source identity mappings, cycle prevention, onboarding summaries, local assignment/invitation/access requests                                                                       | No remote roster API or source invitation/assignment execution exists on inspected main                     |
+| Company Communications | Company marketing delivery metadata, internal notification read state, completed external communication metadata; cancel unattempted queued campaign email as owner                          | No remote transactional notification feed, provider delivery webhook, or remote resend/pause implementation |
+| Management Overview    | Authorized task delivery/exceptions, workload estimates, scoped tax/finance/email aggregates, persisted widget selection/order/width and task filters                                        | Counts identify bounded previews; financial totals are recorded invoices, not bank balances                 |
+| Integration Controls   | Business flags, versioned capability grants, source support registry                                                                                                                         | Owner-only; tokens stay in the existing encrypted ATD connection                                            |
 
 The entire TaxCore domain has not been migrated into BizCore. The tax workspace is an operations interface over source projections. Smart Compliance, signatures, signed fee schedules, source revisions and transmission remain governed by the tax engine. Generic service steps cannot override them.
 
@@ -50,7 +50,11 @@ Imported source changes update outstanding invoices. Once an invoice has moved b
 `POST /api/integrations/life-intake` requires `BIZCORE_LIFE_INTAKE_SECRET` (at least 32 characters) and `BIZCORE_LIFE_INTAKE_BUSINESS_ID`. The server determines the business and source tenant. Example reference-only body:
 
 ```json
-{"eventId":"stable-source-event-id","intakeId":"source-intake-id","preferredMemberId":"optional-source-membership-id"}
+{
+  "eventId": "stable-source-event-id",
+  "intakeId": "source-intake-id",
+  "preferredMemberId": "optional-source-membership-id"
+}
 ```
 
 Omit `preferredMemberId` when absent. Unknown fields are rejected. Never send SSNs, bank details, tax documents, contact profiles, or credentials to this endpoint. Repeated matching events return the same inbox item; conflicting content under an event identity returns 409. The receiver records **Pending review**. It does not convert a lead, create a duplicate taxpayer, grant access, or change an assignment.
@@ -99,3 +103,7 @@ No source deployment, actual customer import, production migration, real financi
 ## Connected v2 release
 
 The original source limitations above describe the legacy implementation. The [connected verification report](connected-atd-verification-2026-12-13.md) supersedes them for members with verified v2 actor grants against ATD PR #135. Those members use live scoped return details/actions, staff reads, notification controls, and v2 finance transport. Legacy summary connections continue to use the original bounded preview. Activation remains explicit; provider and production verification limits are recorded in the report.
+
+## Layout-preserving meeting completion
+
+The [December 16 completion notes](tax-meeting-completion-2026-12-16.md) record source-confirmed intake routing and receipt recovery, capability-discovered communication pipelines, and tenant email pause/resume within existing screens. Legacy pending handoff records and the working staging connection are retained. This follow-up distinguishes the existing connection from the additional v2 member-grant requirements.

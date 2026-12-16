@@ -130,6 +130,7 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
   };
   const change = (element: HTMLElement, value: string) =>
     fireEvent.change(element, { target: { value } });
+  const { openWorkspace } = await import("./fixtures/open-workspace");
   try {
     render(createElement(page));
     await screen.findByLabelText("Work email");
@@ -145,9 +146,7 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
         business.id,
       ),
     );
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Tax Clients" },
-    });
+    await openWorkspace("Tax Clients");
     await screen.findByRole("heading", { name: "Set up your tax workspace" });
     assert.ok(!screen.queryByRole("alert"));
     assert.ok(
@@ -156,7 +155,6 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
     await click(
       screen.getByRole("button", { name: "Open Integration Controls" }),
     );
-    await screen.findByRole("tab", { name: "Integration Controls" });
     await screen.findByRole("heading", { name: "Rollout switches" });
     await click(
       screen.getByLabelText("Enable the tax client workspace preview"),
@@ -172,11 +170,18 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
         true,
       ),
     );
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Tax Clients" },
-    });
-    await screen.findByRole("tab", { name: "Tax Clients" });
-    await screen.findByRole("heading", { name: "No matching return profiles" });
+    await openWorkspace("Tax Clients");
+    await screen.findByRole(
+      "heading",
+      { name: "No matching return profiles" },
+      {
+        timeout: 5000,
+        onTimeout: () =>
+          new Error(
+            document.querySelector("main")?.textContent ?? "Missing workspace",
+          ),
+      },
+    );
     await click(screen.getByRole("button", { name: "Load verified snapshot" }));
     await waitFor(() =>
       assert.equal(
@@ -206,17 +211,11 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       ),
     );
     await click(within(dialog).getByRole("button", { name: "Close dialog" }));
-    await click(screen.getByRole("button", { name: "Overview" }));
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Tax Finance" },
-    });
-    await screen.findByRole("tab", { name: "Tax Finance" });
+    await click(screen.getByRole("button", { name: "Home" }));
+    await openWorkspace("Tax Finance");
     await screen.findByRole("heading", { name: "No imported tax invoices" });
     // This test never invokes source finance or sends a message.
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Team Portals" },
-    });
-    await screen.findByRole("tab", { name: "Team Portals" });
+    await openWorkspace("Team Portals");
     await screen.findByRole("heading", { name: "No portal identities mapped" });
     await click(screen.getByRole("button", { name: "Map portal member" }));
     dialog = screen.getByRole("dialog");
@@ -238,15 +237,9 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       },
     );
     await screen.findByText(`${prefix} leader`);
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Company Communications" },
-    });
-    await screen.findByRole("tab", { name: "Company Communications" });
+    await openWorkspace("Company Communications");
     await screen.findByRole("heading", { name: "No matching email activity" });
-    fireEvent.change(screen.getByLabelText("Workspace view"), {
-      target: { value: "Management Overview" },
-    });
-    await screen.findByRole("tab", { name: "Management Overview" });
+    await openWorkspace("Management Overview");
     await screen.findByRole("heading", { name: "Finance overview" });
     await click(screen.getByRole("button", { name: "Customize dashboard" }));
     await click(screen.getByLabelText("Finance overview"));

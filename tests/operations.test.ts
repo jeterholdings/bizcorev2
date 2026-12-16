@@ -736,6 +736,12 @@ test("Operational platform: scoped projections, finance, delegation, dashboard p
           b = await receiveLifeIntake(req(event));
         assert.equal(a.id, b.id);
         assert.equal(a.status, "Pending review");
+        const concurrent = await Promise.all(
+          Array.from({ length: 6 }, () =>
+            receiveLifeIntake(req({ ...event, eventId: "concurrent-event" })),
+          ),
+        );
+        assert.equal(new Set(concurrent.map((item) => item.id)).size, 1);
         await assert.rejects(
           () => receiveLifeIntake(req({ ...event, intakeId: "different" })),
           status(409),

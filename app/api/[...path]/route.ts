@@ -1,3 +1,4 @@
+import { initialWorkspaceConfig } from "@/lib/workspace-capabilities";
 import {
   operationsRead,
   operationsMutation,
@@ -179,6 +180,10 @@ async function handle(
       return NextResponse.json(
         await db.business.create({
           data: {
+            workspaceConfig: initialWorkspaceConfig({
+              teamSize: String(body.teamSize || "Unspecified"),
+              operatingModel: String(body.operatingModel || "Unspecified"),
+            }) as import("@prisma/client").Prisma.InputJsonValue,
             ownerId: user.id,
             name: body.name.trim(),
             industry: body.industry.trim(),

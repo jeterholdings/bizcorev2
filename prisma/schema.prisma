@@ -47,6 +47,8 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ workspaceConfig Json?
+ workspaceVersion Int @default(1)
  atdActorGrants AtdActorGrant[]
  id String @id @default(cuid())
  name String
@@ -81,6 +83,15 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ processRecordId String?
+ processRecord Record? @relation("ProcessRuns", fields: [processRecordId], references: [id], onDelete: SetNull)
+ processRevision String?
+ processContext Json?
+ processRunKey String?
+ processSteps TaskProcessStep[]
+ @@unique([businessId, processRunKey])
+ @@index([processRecordId])
+ approvals Approval[]
  id String @id @default(cuid())
  title String
  description String @default("")
@@ -119,6 +130,8 @@ model Comment {
  @@index([taskId])
 }
 model Record {
+ processRuns Task[] @relation("ProcessRuns")
+ notifications Notification[]
  id String @id @default(cuid())
  center String
  module String
@@ -142,6 +155,13 @@ model Record {
  updatedAt DateTime @updatedAt
 }
 model Approval {
+ @@index([taskId])
+ notifications Notification[]
+ kind String @default("Approval")
+ priority String @default("Normal")
+ center String?
+ taskId String?
+ task Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
  id String @id @default(cuid())
  businessId String?
  @@index([businessId])
@@ -174,6 +194,12 @@ model Message {
  createdAt DateTime @default(now())
 }
 model Notification {
+ recordId String?
+ record Record? @relation(fields: [recordId], references: [id], onDelete: SetNull)
+ @@index([recordId])
+ @@index([approvalId])
+ approvalId String?
+ approval Approval? @relation(fields: [approvalId], references: [id], onDelete: SetNull)
  id String @id @default(cuid())
  businessId String?
  @@index([businessId])
@@ -559,6 +585,8 @@ model IntegrationCommand {
  @@index([businessId,status,nextAttemptAt])
 }
 model IntegrationInbox {
+ version Int @default(1)
+ sourceCommandId String?
  id String @id @default(cuid())
  businessId String
  business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
@@ -630,4 +658,17 @@ model AtdActorGrant {
  verifiedAt DateTime @default(now())
  @@unique([businessId,userId])
  @@index([businessId,actorMappingId])
+}
+
+model TaskProcessStep {
+ id String @id @default(cuid())
+ taskId String
+ task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+ position Int
+ title String
+ requiresEvidence Boolean @default(false)
+ done Boolean @default(false)
+ evidence String @default("")
+ completedAt DateTime?
+ @@unique([taskId, position])
 }

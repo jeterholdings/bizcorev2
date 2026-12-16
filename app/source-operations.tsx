@@ -24,6 +24,9 @@ type Delivery = {
   emailedAt: string | null;
   readAt: string | null;
   createdAt: string;
+  recipient?: string | null;
+  providerId?: string | null;
+  events?: { type: string; occurredAt: string }[];
 };
 export function SourceOperations({
   businessId,
@@ -34,18 +37,22 @@ export function SourceOperations({
 }) {
   const [cursors, setCursors] = useState([""]),
     [page, setPage] = useState(0),
+    [pipeline, setPipeline] = useState("notifications"),
     [outcome, setOutcome] = useState("");
   const state = useOperations<{
     rows: (Member & Delivery)[];
     nextCursor: string | null;
     paused?: boolean;
+    companyPaused?: boolean;
+    pipeline?: string;
+    pipelines?: string[];
     statusSemantics?: string;
     tenantId?: string;
     operations?: string[];
   }>(
     businessId,
     `source-${kind}`,
-    `after=${encodeURIComponent(cursors[page] ?? "")}&limit=30`,
+    `after=${encodeURIComponent(cursors[page] ?? "")}&limit=30${kind === "deliveries" ? `&pipeline=${pipeline}` : ""}`,
   );
   async function command(operation: string, targetId: string, input: unknown) {
     const r = await state.call<{ status: string }>("remote-command", {
@@ -70,12 +77,12 @@ export function SourceOperations({
       title={
         kind === "members"
           ? "Live ATD staff roster"
-          : "ATD notification activity"
+          : "ATD company delivery activity"
       }
       description={
         kind === "members"
           ? "Source membership and onboarding, under your mapped member’s permissions."
-          : "Source notification worker metadata. Invitations and marketing campaigns have separate delivery pipelines."
+          : "Source communication history and delivery evidence, under your mapped member’s permissions."
       }
       {...state}
       retry={() => {
@@ -200,7 +207,52 @@ export function SourceOperations({
               </>
             ) : (
               <>
+                {state.data.pipelines && (
+                  <label>
+                    Delivery pipeline
+                    <select
+                      aria-label="ATD delivery pipeline"
+                      value={pipeline}
+                      onChange={(e) => {
+                        setPipeline(e.target.value);
+                        setPage(0);
+                        setCursors([""]);
+                        setOutcome("");
+                      }}
+                    >
+                      {state.data.pipelines.map((p) => (
+                        <option key={p} value={p}>
+                          {(
+                            {
+                              notifications: "Notifications",
+                              invitations: "Invitations",
+                              marketing: "Marketing",
+                              onboarding: "Professional onboarding",
+                              provider: "Provider attempts & delivery events",
+                            } as Record<string, string>
+                          )[p] ?? p}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <p>{state.data.statusSemantics}</p>
+                {state.data.operations?.includes("communication.pause") &&
+                  state.data.tenantId && (
+                    <button
+                      onClick={() =>
+                        void command(
+                          "communication.pause",
+                          state.data!.tenantId!,
+                          { paused: !state.data!.companyPaused },
+                        )
+                      }
+                    >
+                      {state.data.companyPaused
+                        ? "Resume company email claims"
+                        : "Pause company email claims"}
+                    </button>
+                  )}
                 <p>
                   New notification email claims are{" "}
                   {state.data.paused ? "paused" : "enabled"}. In-flight messages
@@ -226,7 +278,7 @@ export function SourceOperations({
                   <table>
                     <thead>
                       <tr>
-                        <th>Notification</th>
+                        <th>Message / source</th>
                         <th>Email state</th>
                         <th>Acceptance / read</th>
                         <th>Source controls</th>
@@ -237,10 +289,31 @@ export function SourceOperations({
                         <tr key={m.id}>
                           <td>
                             {m.title}
+                            {m.recipient && <small>{m.recipient}</small>}
                             <small>{formatDate(m.createdAt)}</small>
                           </td>
                           <td>
                             <Badge>{m.emailStatus}</Badge>
+                            {m.providerId && (
+                              <small>Provider: {m.providerId}</small>
+                            )}
+                            {m.events?.map((event, index) => (
+                              <small key={`${event.type}-${index}`}>
+                                {(
+                                  {
+                                    "email.delivered":
+                                      "Delivered to recipient mail server",
+                                    "email.bounced": "Bounced",
+                                    "email.complained": "Spam complaint",
+                                    "email.failed": "Provider failure",
+                                    "email.delivery_delayed":
+                                      "Delivery delayed",
+                                    "sms.delivered": "Text delivered",
+                                  } as Record<string, string>
+                                )[event.type] ?? event.type}{" "}
+                                · {formatDate(event.occurredAt)}
+                              </small>
+                            ))}
                             <small>
                               {m.emailHeldReason} · attempts {m.emailAttempts}
                             </small>
@@ -250,9 +323,11 @@ export function SourceOperations({
                             <small>In-app read: {formatDate(m.readAt)}</small>
                           </td>
                           <td>
-                            {state.data?.operations?.includes(
-                              "notification.cancel",
-                            ) &&
+                            {(state.data?.pipeline === undefined ||
+                              state.data?.pipeline === "notifications") &&
+                              state.data?.operations?.includes(
+                                "notification.cancel",
+                              ) &&
                               m.emailStatus === "PENDING" &&
                               m.emailAttempts === 0 && (
                                 <button
@@ -267,9 +342,11 @@ export function SourceOperations({
                                   Cancel pending email
                                 </button>
                               )}
-                            {state.data?.operations?.includes(
-                              "notification.retry",
-                            ) &&
+                            {(state.data?.pipeline === undefined ||
+                              state.data?.pipeline === "notifications") &&
+                              state.data?.operations?.includes(
+                                "notification.retry",
+                              ) &&
                               m.emailStatus === "FAILED" && (
                                 <button
                                   onClick={() =>

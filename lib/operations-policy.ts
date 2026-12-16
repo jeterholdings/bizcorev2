@@ -36,6 +36,10 @@ export const commandContracts = {
     capability: "communications.manage",
     supported: true,
   },
+  "communication.pause": {
+    capability: "communications.manage",
+    supported: true,
+  },
   "notification.pause": {
     capability: "communications.manage",
     supported: true,

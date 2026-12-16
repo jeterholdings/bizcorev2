@@ -1,3 +1,27 @@
+import {
+  enforceWorkspaceAction,
+  saveWorkspacePolicy,
+  moduleEnabled,
+} from "./workspace-policy";
+import {
+  canManageOperations,
+  canAccessLegacyProject,
+  publishedProcess,
+  procedureSteps,
+  milestones,
+  operationsModules,
+  projectModule,
+  processModule,
+  issueModule,
+  deliveryModules,
+} from "./operations-center";
+import {
+  goalModules,
+  linkedIds,
+  decisionKinds,
+  executivePriorities,
+} from "./executive";
+import { capabilityRecommendations } from "./workspace-capabilities";
 import { industryKey } from "./industries";
 import {
   businessId,
@@ -15,6 +39,8 @@ import {
   roles,
   roleCenter,
   canCenter,
+  canAction,
+  scopeAllows,
   canTask,
   isExecutive,
   manages,
@@ -70,6 +96,8 @@ const publicUser = (u: User) => ({
   active: u.active,
   weeklyHours: u.weeklyHours,
   centerAccess: u.centerAccess,
+  centerPermissions: (u as User & import("./config").Actor).centerPermissions,
+  teamIds: (u as User & import("./config").Actor).teamIds,
 });
 const audit = (
   u: User,
@@ -88,16 +116,34 @@ const audit = (
       businessId: businessId(),
     },
   });
-const notify = (userId: string, title: string, taskId?: string) =>
+const notify = (
+  userId: string,
+  title: string,
+  taskId?: string,
+  approvalId?: string,
+  recordId?: string,
+) =>
   db.notification.create({
-    data: { userId, title, taskId, businessId: businessId() },
+    data: {
+      userId,
+      title,
+      taskId,
+      approvalId,
+      recordId,
+      businessId: businessId(),
+    },
   });
 const recordAccess = (
   u: User,
-  r: { center: string; ownerId: string; creatorId: string },
+  r: { center: string; module?: string; ownerId: string; creatorId: string },
 ) =>
-  canCenter(u, r.center) &&
-  (manages(u) || r.ownerId === u.id || r.creatorId === u.id);
+  scopeAllows(u, r.center, r) &&
+  (canAccessLegacyProject(u, r) ||
+    (r.center === "Executive" &&
+      goalModules.includes(r.module ?? "") &&
+      r.ownerId === u.id) ||
+    (canCenter(u, r.center) &&
+      (manages(u) || r.ownerId === u.id || r.creatorId === u.id)));
 async function owner(id: unknown) {
   const u = await db.user.findUnique({ where: { id: text(id, "Owner") } });
   if (!u?.active) fail(400, "Select an active team member");
@@ -177,7 +223,10 @@ export async function snapshot(u: User) {
     accessibleBusinesses(u),
     db.task.findMany({
       where: { businessId: selected },
-      include: { comments: { orderBy: { createdAt: "asc" } } },
+      include: {
+        comments: { orderBy: { createdAt: "asc" } },
+        processSteps: { orderBy: { position: "asc" } },
+      },
       orderBy: { updatedAt: "desc" },
     }),
     db.record.findMany({
@@ -187,6 +236,22 @@ export async function snapshot(u: User) {
           ? {}
           : {
               OR: [
+                {
+                  center: "Executive",
+                  module: { in: goalModules },
+                  ownerId: u.id,
+                },
+                ...(canCenter(u, "Operations")
+                  ? [
+                      {
+                        center: "Executive",
+                        module: projectModule,
+                        ...(manages(u)
+                          ? {}
+                          : { OR: [{ ownerId: u.id }, { creatorId: u.id }] }),
+                      },
+                    ]
+                  : []),
                 { center: { in: [u.center, ...u.centerAccess] } },
                 { approvals: { some: { approverId: u.id } } },
               ],
@@ -248,6 +313,17 @@ export async function snapshot(u: User) {
     ...revisions,
     ...email,
     scheduleSeries,
+    peopleIdentities:
+      canCenter(u, "Technology") || canCenter(u, "HR")
+        ? await db.record.findMany({
+            where: {
+              businessId: selected,
+              module: "People Directory",
+              archived: false,
+            },
+            select: { id: true, title: true },
+          })
+        : [],
     user: publicUser(u),
     users: await Promise.all(
       users.map(async (person) => {
@@ -292,14 +368,31 @@ export async function snapshot(u: User) {
     tasks: tasks.filter((t) => canTask(u, t)),
     records: records.filter(
       (r) =>
-        recordAccess(u, r) ||
-        approvals.some((a) => a.recordId === r.id && a.approverId === u.id),
+        canAction(u, r.center, "view") &&
+        (recordAccess(u, r) ||
+          (canCenter(u, "Operations") &&
+            r.center === "Operations" &&
+            publishedProcess(r)) ||
+          approvals.some((a) => a.recordId === r.id && a.approverId === u.id)),
     ),
-    approvals,
+    approvals: approvals.filter((a) =>
+      canAction(
+        u,
+        records.find((r) => r.id === a.recordId)?.center ??
+          tasks.find((t) => t.id === a.taskId)?.center ??
+          a.center ??
+          "Executive",
+        "view",
+      ),
+    ),
     messages,
     notifications,
     timeEntries,
-    activity,
+    activity: activity.filter(
+      (a) =>
+        canAction(u, a.center, "view") &&
+        scopeAllows(u, a.center, { creatorId: a.actorId }),
+    ),
   };
 }
 export async function mutate(
@@ -329,15 +422,340 @@ export async function mutate(
     return {};
   }
   await assertMutationScope(u, action, b);
+  if (action === "workspace-policy") return saveWorkspacePolicy(u, b);
+  await enforceWorkspaceAction(u, action, b);
   if (action === "memberships") return manageMembership(u, b);
   if (action.startsWith("email-")) return marketingMutation(u, action, b);
   if (action.startsWith("calendar-") || action === "backlog-import")
     return planningMutation(u, action, b);
+  if (action === "hire-candidate") {
+    requireThat(canCenter(u, "HR") && manages(u));
+    const candidate = await db.record.findFirst({
+      where: {
+        id: String(b.id),
+        businessId: businessId(),
+        module: "Talent Management",
+        archived: false,
+      },
+    });
+    if (!candidate) fail(404, "Candidate not found");
+    requireThat(recordAccess(u, candidate!));
+    return db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId() + ":workspace"}))::text`;
+      const config = await tx.business.findUniqueOrThrow({
+        where: { id: businessId() },
+      });
+      if (!moduleEnabled(config.workspaceConfig, "Talent Management"))
+        fail(409, "Hiring is disabled");
+      const people = await tx.record.findMany({
+        where: { businessId: businessId(), module: "People Directory" },
+      });
+      const existing = people.find(
+        (p) =>
+          (p.fields as Record<string, unknown>).sourceCandidate ===
+          candidate!.id,
+      );
+      if (existing) return existing;
+      const fields = candidate!.fields as Record<string, string>;
+      if (fields.stage !== "Offer")
+        fail(409, "Record the offer before handing this candidate into People");
+      const changed = await tx.record.updateMany({
+        where: { id: candidate!.id, version: Number(b.version) },
+        data: {
+          status: "Completed",
+          fields: { ...fields, stage: "Hired" },
+          version: { increment: 1 },
+        },
+      });
+      if (!changed.count) fail(409, "Candidate changed; reload before hiring");
+      const person = await tx.record.create({
+        data: {
+          businessId: businessId(),
+          center: "HR",
+          module: "People Directory",
+          title: fields.candidate,
+          description:
+            "Hired from the existing candidate record. Create onboarding work from People.",
+          ownerId: candidate!.ownerId,
+          creatorId: u.id,
+          status: "Active",
+          fields: {
+            relationship: "Employee",
+            email: fields.email,
+            position: fields.position,
+            sourceCandidate: candidate!.id,
+          },
+        },
+      });
+      await tx.audit.create({
+        data: {
+          businessId: businessId(),
+          actorId: u.id,
+          action: "Candidate handed into People",
+          entityId: person.id,
+          center: "HR",
+          details: candidate!.id,
+        },
+      });
+      return person;
+    });
+  }
+  if (action === "operations-records") {
+    requireThat(canCenter(u, "Operations"));
+    const existing = b.id
+      ? await db.record.findUnique({ where: { id: String(b.id) } })
+      : null;
+    if (b.id && !existing) fail(404, "Record not found");
+    if (existing)
+      requireThat(
+        recordAccess(u, existing) &&
+          (existing.center === "Operations" ||
+            canAccessLegacyProject(u, existing)),
+      );
+    const module = existing?.module ?? String(b.module);
+    if (!operationsModules.includes(module))
+      fail(400, "Choose an Operations function");
+    if ([projectModule, processModule].includes(module))
+      requireThat(canManageOperations(u));
+    const responsible = await owner(b.ownerId);
+    requireThat(
+      canCenter(responsible, "Operations"),
+      "Choose an owner with Operations access",
+    );
+    const fields = {
+      ...((existing?.fields as Record<string, unknown>) ?? {}),
+      ...((b.fields as Record<string, unknown>) ?? {}),
+    };
+    if (module === projectModule) {
+      text(b.description, "Project outcome");
+      if (!date(b.dueDate)) fail(400, "A project target date is required");
+    }
+    if (module === issueModule) {
+      fields.kind ??= "Issue";
+      text(fields.mitigation, "Response or mitigation");
+    }
+    if (module === "Business Operations")
+      text(fields.outcome, "Delivery outcome");
+    if (module === "Service Delivery" && !existing && !fields.contactId)
+      fail(400, "Choose a customer for this service delivery");
+    if (module === "Service Delivery" && fields.contactId) {
+      const contact = await db.contact.findFirst({
+        where: {
+          id: String(fields.contactId),
+          businessId: businessId(),
+          stage: "Client",
+          archived: false,
+        },
+      });
+      if (!contact) fail(400, "Choose an active customer in this business");
+      fields.client = contact!.name;
+    }
+    return mutate(u, "records", {
+      ...b,
+      center: existing?.center ?? "Operations",
+      module,
+      fields,
+    });
+  }
+  if (action === "process-check") {
+    const task = await db.task.findUnique({
+      where: { id: String(b.id) },
+      include: { processSteps: { orderBy: { position: "asc" } } },
+    });
+    if (!task) fail(404, "Assignment not found");
+    requireThat(task!.businessId === businessId() && canTask(u, task!));
+    if (["In review", "Done", "Cancelled"].includes(task!.status))
+      fail(409, "The checklist is locked during review or after closure");
+    const step = task!.processSteps.find((item) => item.id === b.stepId);
+    if (!step) fail(404, "Checklist step not found");
+    if (typeof b.done !== "boolean")
+      fail(400, "Choose whether the step is complete");
+    if (
+      b.done &&
+      task!.processSteps.some(
+        (item) => item.position < step!.position && !item.done,
+      )
+    )
+      fail(409, "Complete the earlier steps first");
+    if (
+      !b.done &&
+      task!.processSteps.some(
+        (item) => item.position > step!.position && item.done,
+      )
+    )
+      fail(409, "Undo later steps before reopening this step");
+    const evidence = b.done ? optional(b.evidence, 2000) : step!.evidence;
+    if (b.done && step!.requiresEvidence && !evidence)
+      fail(400, "Add completion evidence for this step");
+    if (task!.version !== Number(b.version))
+      fail(409, "Assignment changed. Refresh and try again.");
+    await db.$transaction(async (tx) => {
+      const lock = await tx.task.updateMany({
+        where: {
+          id: task!.id,
+          version: task!.version,
+          status: { notIn: ["In review", "Done", "Cancelled"] },
+        },
+        data: { version: { increment: 1 } },
+      });
+      if (!lock.count) fail(409, "Assignment changed. Refresh and try again.");
+      await tx.taskProcessStep.update({
+        where: { id: step!.id },
+        data: {
+          done: b.done as boolean,
+          evidence,
+          completedAt: b.done ? new Date() : null,
+        },
+      });
+    });
+    await audit(
+      u,
+      b.done ? "Process step completed" : "Process step reopened",
+      task!.id,
+      task!.center,
+      step!.title,
+    );
+    return db.task.findUniqueOrThrow({
+      where: { id: task!.id },
+      include: { processSteps: { orderBy: { position: "asc" } } },
+    });
+  }
+  if (action === "goal-progress") {
+    const record = await db.record.findUnique({ where: { id: String(b.id) } });
+    if (!record) fail(404, "Goal not found");
+    requireThat(
+      record!.businessId === businessId() &&
+        record!.center === "Executive" &&
+        goalModules.includes(record!.module) &&
+        (isExecutive(u) || record!.ownerId === u.id),
+    );
+    if (
+      record!.archived ||
+      ["In review", "Approved", "Completed"].includes(record!.status)
+    )
+      fail(409, "This goal is closed or locked for review");
+    if (
+      Object.keys(b).some(
+        (key) => !["id", "version", "progress", "businessId"].includes(key),
+      )
+    )
+      fail(400, "Use goal progress to report progress only");
+    if (b.progress === undefined || b.progress === null || b.progress === "")
+      fail(400, "Enter reported progress");
+    if (!Number.isInteger(Number(b.version)) || Number(b.version) < 1)
+      fail(400, "A goal version is required");
+    const progress = numeric(b.progress);
+    if (progress > 100) fail(400, "Progress must be 0–100");
+    const changed = await db.record.updateMany({
+      where: {
+        id: record!.id,
+        version: Number(b.version),
+        archived: false,
+        status: { notIn: ["In review", "Approved", "Completed"] },
+        ...(isExecutive(u) ? {} : { ownerId: u.id }),
+      },
+      data: {
+        fields: { ...(record!.fields as Prisma.JsonObject), progress },
+        version: { increment: 1 },
+      },
+    });
+    if (!changed.count) fail(409, "Goal changed. Refresh and try again.");
+    await audit(
+      u,
+      "Goal progress reported",
+      record!.id,
+      "Executive",
+      `${record!.title}: ${progress}%`,
+    );
+    if (record!.creatorId !== u.id)
+      await notify(
+        record!.creatorId,
+        `${u.name} reported ${progress}% progress on “${record!.title}”`,
+        undefined,
+        undefined,
+        record!.id,
+      );
+    return db.record.findUniqueOrThrow({ where: { id: record!.id } });
+  }
+  if (action === "goals" || action === "executive-decisions") {
+    requireThat(
+      isExecutive(u),
+      "Only an executive can manage business goals and recorded decisions",
+    );
+    const existing = b.id
+      ? await db.record.findUnique({ where: { id: String(b.id) } })
+      : null;
+    if (b.id && !existing) fail(404, "Record not found");
+    if (
+      existing &&
+      (!Number.isInteger(Number(b.version)) || Number(b.version) < 1)
+    )
+      fail(400, "A record version is required");
+    if (existing)
+      requireThat(existing.center === "Executive" && recordAccess(u, existing));
+    const module =
+      existing?.module ??
+      (action === "goals" ? "Business Strategy" : "Executive Affairs");
+    if (
+      action === "goals"
+        ? !goalModules.includes(module)
+        : module !== "Executive Affairs"
+    )
+      fail(400, "Choose a record from this workspace");
+    if (!b.fields || typeof b.fields !== "object" || Array.isArray(b.fields))
+      fail(400, "Enter the goal or decision details");
+    const fields = {
+      ...((existing?.fields as Record<string, unknown>) ?? {}),
+      ...(b.fields as Record<string, unknown>),
+    };
+    if (action === "goals") {
+      fields.target = text(
+        fields.target ?? fields.outcome,
+        "Measurable target",
+      );
+      fields.metric = text(fields.metric, "Success measure");
+      if (!date(b.dueDate)) fail(400, "A target date is required");
+      fields.priority ??= "Normal";
+      fields.progress ??= 0;
+    } else {
+      if (fields.sourceRecordId && fields.sourceTaskId)
+        fail(400, "Choose one supporting source");
+      fields.rationale = text(fields.rationale, "Decision rationale");
+      if (b.status === "Completed")
+        fields.outcome = text(fields.outcome, "Decision outcome");
+    }
+    return mutate(u, "records", { ...b, center: "Executive", module, fields });
+  }
   if (action === "tasks") {
     const existing = b.id
-      ? await db.task.findUnique({ where: { id: String(b.id) } })
+      ? await db.task.findUnique({
+          where: { id: String(b.id) },
+          include: { processSteps: true },
+        })
       : null;
     if (b.id && !existing) fail(404, "Task not found");
+    if (existing && existing.version !== Number(b.version))
+      fail(409, "This task changed. Refresh and try again.");
+    if (existing && (b.processId || b.projectId))
+      fail(400, "Start process runs or attach work from the project planner");
+    if (!existing && b.processId && b.processRunKey) {
+      const prior = await db.task.findUnique({
+        where: {
+          businessId_processRunKey: {
+            businessId: businessId(),
+            processRunKey: String(b.processRunKey),
+          },
+        },
+      });
+      if (prior) {
+        requireThat(
+          prior.creatorId === u.id &&
+            prior.processRecordId === b.processId &&
+            canTask(u, prior),
+        );
+        return prior;
+      }
+    }
     if (existing) requireThat(canTask(u, existing));
     const c = text(b.center ?? existing?.center, "Center");
     if (!centers.includes(c as (typeof centers)[number]))
@@ -386,6 +804,69 @@ export async function mutate(
         "Only the executive or assigning manager can accept delivery",
       );
     }
+    if (
+      ["In review", "Done"].includes(status) &&
+      (existing?.processSteps ?? []).some((step) => !step.done)
+    )
+      fail(
+        409,
+        "Complete the process checklist before submitting or accepting delivery",
+      );
+    let process = null;
+    if (!existing && b.processId) {
+      requireThat(canCenter(u, "Operations"));
+      process = await db.record.findFirst({
+        where: {
+          id: String(b.processId),
+          businessId: businessId(),
+          center: "Operations",
+          module: processModule,
+        },
+      });
+      if (!process || !publishedProcess(process))
+        fail(400, "Choose an active process in this business");
+      if (process!.version !== Number(b.processVersion))
+        fail(409, "Process changed. Reload before starting work.");
+      text(b.processRunKey, "Process run reference", 200);
+      if (["In review", "Done"].includes(status))
+        fail(
+          409,
+          "Complete the process checklist before submitting delivery for review",
+        );
+      const steps = procedureSteps(process!.fields as Record<string, unknown>);
+      if (
+        !steps.length ||
+        steps.length > 50 ||
+        steps.some((step) => step.length > 500)
+      )
+        fail(400, "The process needs 1–50 valid steps");
+    }
+    const project =
+      !existing && b.projectId
+        ? await db.record.findFirst({
+            where: {
+              id: String(b.projectId),
+              businessId: businessId(),
+              module: projectModule,
+            },
+          })
+        : null;
+    if (b.projectId && !project) fail(400, "Choose a project in this business");
+    if (project) {
+      requireThat(canManageOperations(u) && recordAccess(u, project));
+      if (project.archived || !["Draft", "Active"].includes(project.status))
+        fail(409, "This project is closed or locked for review");
+      if (
+        linkedIds((project.fields as Record<string, unknown>).linkedTaskIds)
+          .length >= 50
+      )
+        fail(
+          400,
+          "Manage the project's existing assignment links before adding more",
+        );
+      if (project.version !== Number(b.projectVersion))
+        fail(409, "Project changed. Refresh before adding work.");
+    }
     const data = {
       title: text(b.title, "Title", 200),
       description: optional(b.description),
@@ -403,7 +884,12 @@ export async function mutate(
       fail(400, "Invalid priority");
     if (data.evidence && !/^https?:\/\//.test(data.evidence))
       fail(400, "Evidence must be an HTTP or HTTPS URL");
-    if (status === "In review" && !data.evidence && !data.description)
+    if (
+      status === "In review" &&
+      !data.evidence &&
+      !data.description &&
+      !existing?.processSteps.length
+    )
       fail(400, "Add delivery details or an evidence URL before review");
     let t;
     if (existing) {
@@ -414,7 +900,93 @@ export async function mutate(
       if (!updated.count)
         fail(409, "This task changed. Refresh and try again.");
       t = await db.task.findUniqueOrThrow({ where: { id: existing.id } });
-    } else t = await db.task.create({ data: { ...data, creatorId: u.id } });
+    } else {
+      try {
+        t = await db.$transaction(async (tx) => {
+          const created = await tx.task.create({
+            data: {
+              ...data,
+              creatorId: u.id,
+              ...(process
+                ? {
+                    processRecordId: process.id,
+                    processRevision: String(
+                      (process.fields as Record<string, unknown>).revision,
+                    ),
+                    processContext: {
+                      instructions: process.description,
+                      roles: String(
+                        (process.fields as Record<string, unknown>).roles ?? "",
+                      ),
+                      documentation: String(
+                        (process.fields as Record<string, unknown>)
+                          .documentation ?? "",
+                      ),
+                    },
+                    processRunKey: String(b.processRunKey),
+                    processSteps: {
+                      create: procedureSteps(
+                        process.fields as Record<string, unknown>,
+                      ).map((title, position) => ({
+                        title,
+                        position,
+                        requiresEvidence:
+                          (process.fields as Record<string, unknown>)
+                            .evidenceRequired === "Yes",
+                      })),
+                    },
+                  }
+                : {}),
+            },
+          });
+          if (project) {
+            const fields = project.fields as Record<string, unknown>;
+            const changed = await tx.record.updateMany({
+              where: {
+                id: project.id,
+                version: project.version,
+                archived: false,
+                status: { in: ["Draft", "Active"] },
+              },
+              data: {
+                fields: {
+                  ...fields,
+                  linkedTaskIds: [
+                    ...new Set([
+                      ...linkedIds(fields.linkedTaskIds),
+                      created.id,
+                    ]),
+                  ].join(","),
+                } as Prisma.InputJsonValue,
+                version: { increment: 1 },
+              },
+            });
+            if (!changed.count)
+              fail(409, "Project changed. Refresh before adding work.");
+          }
+          return created;
+        });
+      } catch (error) {
+        if (process && (error as { code?: string }).code === "P2002") {
+          const prior = await db.task.findUnique({
+            where: {
+              businessId_processRunKey: {
+                businessId: businessId(),
+                processRunKey: String(b.processRunKey),
+              },
+            },
+          });
+          if (
+            prior &&
+            prior.creatorId === u.id &&
+            prior.processRecordId === process.id &&
+            canTask(u, prior)
+          )
+            return prior;
+        }
+        throw error;
+      }
+    }
     await audit(
       u,
       existing ? "Task updated" : "Task assigned",
@@ -456,7 +1028,7 @@ export async function mutate(
     if (r) requireThat(recordAccess(u, r));
     const center = text(b.center, "Center"),
       module = text(b.module, "Module");
-    requireThat(canCenter(u, center));
+    requireThat(canCenter(u, center) || (!!r && canAccessLegacyProject(u, r)));
     if (!modules[center]?.includes(module)) fail(400, "Invalid module");
     if (r)
       requireThat(
@@ -475,7 +1047,19 @@ export async function mutate(
       );
     const a = await owner(b.ownerId);
     requireThat(manages(u) || a.id === u.id);
-    if (!isExecutive(u) && !canCenter(a, center))
+    requireThat(scopeAllows(u, center, { ownerId: a.id, creatorId: u.id }));
+    if (
+      !isExecutive(u) &&
+      !canCenter(a, center) &&
+      !(
+        module === projectModule &&
+        canAccessLegacyProject(
+          u,
+          r ?? { center, module, ownerId: a.id, creatorId: u.id },
+        ) &&
+        canCenter(a, "Operations")
+      )
+    )
       fail(400, "Select an owner from this center");
     const raw = (b.fields ?? {}) as Record<string, unknown>;
     const fields: Record<string, string | number> = {};
@@ -484,7 +1068,73 @@ export async function mutate(
       if (f.required && (v === undefined || v === ""))
         fail(400, `${f.label} is required`);
       if (v === undefined || v === "") continue;
-      if (f.linkedModule) {
+      if (f.type === "worker") {
+        requireThat(canCenter(u, "Technology") || canCenter(u, "HR"));
+        const person = await db.record.findFirst({
+          where: {
+            id: String(v),
+            businessId: businessId(),
+            module: "People Directory",
+            archived: false,
+          },
+          select: { id: true },
+        });
+        if (!person) fail(400, "Choose a working profile in this business");
+        fields[f.key] = person!.id;
+      } else if (f.type === "milestones") {
+        fields[f.key] = JSON.stringify(milestones({ milestones: v }, true));
+      } else if (f.type === "contact") {
+        const contact = await db.contact.findFirst({
+          where: {
+            id: String(v),
+            businessId: businessId(),
+            stage: "Client",
+            archived: false,
+          },
+        });
+        if (!contact || !canCenter(u, "Operations"))
+          fail(400, "Choose an active customer in this business");
+        fields[f.key] = contact!.id;
+      } else if (
+        ["task-links", "initiative-links", "record-link", "task-link"].includes(
+          f.type ?? "",
+        )
+      ) {
+        const ids = linkedIds(v);
+        if (
+          ["record-link", "task-link"].includes(f.type ?? "") &&
+          ids.length > 1
+        )
+          fail(400, "Choose one source record");
+        if (f.type === "task-links" || f.type === "task-link") {
+          const tasks = await db.task.findMany({
+            where: { id: { in: ids }, businessId: businessId() },
+          });
+          if (
+            tasks.length !== ids.length ||
+            tasks.some((task) => !canTask(u, task))
+          )
+            fail(400, "Choose assignments available in this business");
+        } else {
+          const records = await db.record.findMany({
+            where: {
+              id: { in: ids },
+              businessId: businessId(),
+              ...(f.type === "initiative-links"
+                ? { module: "Projects & Initiatives" }
+                : {}),
+            },
+          });
+          if (
+            records.length !== ids.length ||
+            records.some(
+              (record) => record.id === r?.id || !recordAccess(u, record),
+            )
+          )
+            fail(400, "Choose source records available in this business");
+        }
+        fields[f.key] = ids.join(",");
+      } else if (f.linkedModule) {
         const linked = await db.record.findFirst({
           where: {
             id: text(v, f.label, 200),
@@ -498,6 +1148,8 @@ export async function mutate(
             400,
             `Select a valid ${f.label.toLowerCase()} in this workspace`,
           );
+        if (!recordAccess(u, linked!))
+          fail(400, "Choose a project you can access");
         fields[f.key] = linked!.id;
         if (f.key === "plan") {
           const plan = linked!.fields as Record<string, string>;
@@ -568,6 +1220,50 @@ export async function mutate(
       new Date(fields.end) < new Date(fields.start)
     )
       fail(400, "End must be after start");
+    if (module === processModule) {
+      const steps = procedureSteps(fields);
+      if (
+        !steps.length ||
+        steps.length > 50 ||
+        steps.some((step) => step.length > 500)
+      )
+        fail(
+          400,
+          "Enter 1–50 process steps, one per line, up to 500 characters each",
+        );
+      const before = (r?.fields ?? {}) as Record<string, unknown>;
+      if (
+        r &&
+        (fields.steps !== before.steps ||
+          optional(b.description) !== r.description ||
+          (fields.evidenceRequired ?? "No") !==
+            (before.evidenceRequired ?? "No")) &&
+        fields.revision === before.revision
+      )
+        fail(
+          400,
+          "Use a new revision when changing process instructions or steps",
+        );
+    }
+    if (module === issueModule && b.status === "Completed")
+      text(fields.resolution, "Resolution or closure rationale");
+    if (module === projectModule && b.status === "Completed") {
+      if (milestones(fields, true).some((milestone) => !milestone.done))
+        fail(409, "Complete the milestones before closing this project");
+      const ids = linkedIds(fields.linkedTaskIds);
+      const unfinished = await db.task.count({
+        where: {
+          id: { in: ids },
+          businessId: businessId(),
+          status: { notIn: ["Done", "Cancelled"] },
+        },
+      });
+      if (unfinished)
+        fail(
+          409,
+          "Complete or cancel the supporting assignments before closing this project",
+        );
+    }
     if (module === "Content Studio") {
       const before = (r?.fields ?? {}) as Record<string, unknown>;
       if (before.plan && before.plan !== fields.plan) {
@@ -609,8 +1305,106 @@ export async function mutate(
       Boolean(fields.cta) !== Boolean(fields.ctaUrl)
     )
       fail(400, "Enter both the button label and URL");
+    if (module === "System Access" && !fields.person && !fields.worker)
+      fail(400, "Choose a working profile or a BizCore account");
+    if (
+      module === "System Access" &&
+      fields.externalStatus === "Confirmed" &&
+      !fields.confirmation
+    )
+      fail(
+        400,
+        "Record provider confirmation before confirming an external change",
+      );
+    if (
+      module === "Technology Support" &&
+      b.status === "Completed" &&
+      !fields.resolution
+    )
+      fail(400, "Record the resolution before closing support work");
+    if (module === "People Transitions" && b.status === "Completed") {
+      if (!fields.confirmation || fields.accessStatus === "Requested")
+        fail(
+          400,
+          "Complete transition evidence and confirm outstanding access administration",
+        );
+    }
+    if (
+      module === "People Directory" &&
+      fields.startsOn &&
+      fields.endsOn &&
+      fields.endsOn < fields.startsOn
+    )
+      fail(400, "End date must follow the start date");
+    if (
+      module === "Pay Arrangements" &&
+      fields.endsOn &&
+      fields.endsOn < fields.effectiveOn
+    )
+      fail(400, "End date must follow the effective date");
+    if (
+      module === "Talent Management" &&
+      fields.stage === "Hired" &&
+      (r?.fields as Record<string, unknown> | undefined)?.stage !== "Hired"
+    )
+      fail(
+        400,
+        "Use Hire & create People profile to preserve the hiring handoff",
+      );
+    if (module === "Workforce" && !manages(u) && fields.employeeId !== u.id)
+      fail(403, "Record your own availability only");
     if (module === "Payroll & Compensation")
       fields.grossPay = Number(fields.rate ?? 0) * Number(fields.hours ?? 0);
+    if (["Balances Due", "Cash Movements", "Budget Plans"].includes(module)) {
+      if (
+        !Number.isFinite(Number(fields.amount)) ||
+        Number(fields.amount) <= 0 ||
+        !Number.isSafeInteger(Math.round(Number(fields.amount) * 100))
+      )
+        fail(400, "Enter a positive supported monetary amount");
+      fields.amount = Math.round(Number(fields.amount) * 100) / 100;
+    }
+    if (
+      ["Balances Due", "Cash Movements"].includes(module) &&
+      fields.incomeExpense
+    ) {
+      const source = await db.record.findUniqueOrThrow({
+        where: { id: String(fields.incomeExpense) },
+      });
+      const kind = (source.fields as Record<string, string>).kind;
+      const incoming =
+        module === "Balances Due"
+          ? fields.direction === "Receivable"
+          : fields.direction === "In";
+      if ((kind === "Revenue" && !incoming) || (kind === "Expense" && incoming))
+        fail(400, "Choose an earned / incurred source matching this direction");
+    }
+    if (module === "Cash Movements") {
+      if (Boolean(fields.statementReference) !== Boolean(fields.reconciledOn))
+        fail(400, "Enter both the statement reference and reconciliation date");
+      if (fields.balance) {
+        const balance = await db.record.findUniqueOrThrow({
+          where: { id: String(fields.balance) },
+        });
+        const details = balance.fields as Record<string, string>;
+        if (
+          (details.direction === "Receivable" ? "In" : "Out") !==
+          fields.direction
+        )
+          fail(400, "Payment direction must match the balance");
+        if (
+          fields.incomeExpense &&
+          details.incomeExpense &&
+          fields.incomeExpense !== details.incomeExpense
+        )
+          fail(
+            400,
+            "Payment and balance must refer to the same earned / incurred record",
+          );
+      }
+    }
+    if (module === "Balances Due" && !b.dueDate)
+      fail(400, "Enter the balance due date");
     const status = String(b.status ?? "Draft");
     if (!["Draft", "Active", "Completed"].includes(status))
       fail(400, "Use the approval workflow for review decisions");
@@ -627,6 +1421,121 @@ export async function mutate(
       archived: Boolean(b.archived),
     };
     const result = await db.$transaction(async (tx) => {
+      if (module === "Cash Movements") {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId() + ":cash"}))::text`;
+        const duplicates = await tx.record.findMany({
+          where: { businessId: businessId(), module, NOT: { id: r?.id ?? "" } },
+        });
+        if (
+          duplicates.some(
+            (item) =>
+              (item.fields as Record<string, unknown>).reference ===
+              fields.reference,
+          )
+        )
+          fail(
+            409,
+            "This payment reference is already recorded; open the existing movement",
+          );
+      }
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId() + ":workspace"}))::text`;
+      const workspace = await tx.business.findUniqueOrThrow({
+        where: { id: businessId() },
+      });
+      if (
+        module === "Finance Register" &&
+        fields.kind === "Investment" &&
+        !moduleEnabled(workspace.workspaceConfig, "Money & Investments")
+      )
+        fail(409, "Investment tracking is disabled");
+      if (!moduleEnabled(workspace.workspaceConfig, module))
+        fail(409, "This capability is disabled");
+      if (
+        module === "Budget Plans" &&
+        !data.archived &&
+        ["Active", "Completed"].includes(status)
+      ) {
+        const plans = await tx.record.findMany({
+          where: {
+            businessId: businessId(),
+            module,
+            archived: false,
+            status: { in: ["Active", "Approved", "Completed"] },
+            NOT: { id: r?.id ?? "" },
+          },
+        });
+        if (
+          plans.some(
+            (p) =>
+              (p.fields as Record<string, unknown>).period === fields.period,
+          )
+        )
+          fail(
+            409,
+            "A spending plan already exists for this month; update the original plan",
+          );
+      }
+      if (["Cash Movements", "Balances Due"].includes(module)) {
+        const balanceId =
+          module === "Balances Due" ? r?.id : String(fields.balance || "");
+        if (balanceId) {
+          const source =
+            module === "Balances Due"
+              ? { fields }
+              : await tx.record.findUniqueOrThrow({ where: { id: balanceId } });
+          const amount = Number(
+            (source.fields as Record<string, unknown>).amount,
+          );
+          const payments = await tx.record.findMany({
+            where: {
+              businessId: businessId(),
+              module: "Cash Movements",
+              archived: false,
+              status: { in: ["Active", "Approved", "Completed"] },
+              NOT: { id: module === "Cash Movements" ? (r?.id ?? "") : "" },
+            },
+          });
+          const paid = payments
+            .filter(
+              (p) =>
+                (p.fields as Record<string, unknown>).balance === balanceId,
+            )
+            .reduce(
+              (n, p) =>
+                n +
+                Math.round(
+                  Number((p.fields as Record<string, unknown>).amount) * 100,
+                ),
+              0,
+            );
+          const incoming =
+            module === "Cash Movements" &&
+            !data.archived &&
+            ["Active", "Completed"].includes(status)
+              ? Math.round(Number(fields.amount) * 100)
+              : 0;
+          if (paid + incoming > Math.round(amount * 100))
+            fail(
+              409,
+              "Recorded payments exceed this balance; reload and check the amount",
+            );
+        }
+      }
+      if (module === "People Directory" && fields.userId) {
+        const people = await tx.record.findMany({
+          where: { businessId: businessId(), module, NOT: { id: r?.id ?? "" } },
+        });
+        if (
+          people.some(
+            (p) =>
+              (p.fields as Record<string, unknown>).userId === fields.userId,
+          )
+        )
+          fail(
+            409,
+            "This BizCore account already has a working profile; open the existing profile",
+          );
+      }
       const previous = (r?.fields ?? {}) as Record<string, unknown>;
       const planChanged =
         module === "Content Studio" &&
@@ -715,10 +1624,32 @@ export async function mutate(
       `${module}: ${result.title}`,
     );
     if (a.id !== u.id)
-      await notify(a.id, `${u.name} assigned you “${result.title}”`);
+      await notify(
+        a.id,
+        `${u.name} assigned you “${result.title}”`,
+        undefined,
+        undefined,
+        result.id,
+      );
     return result;
   }
   if (action === "approvals") {
+    if (b.recordId && b.taskId) fail(400, "Choose one source for the request");
+    const kind = String(b.kind ?? "Approval"),
+      priority = String(b.priority ?? "Normal");
+    if (
+      !decisionKinds.includes(kind) ||
+      !executivePriorities.includes(priority)
+    )
+      fail(400, "Choose a valid request type and priority");
+    const sourceTask = b.taskId
+      ? await db.task.findUnique({ where: { id: String(b.taskId) } })
+      : null;
+    if (b.taskId && !sourceTask) fail(404, "Assignment not found");
+    if (sourceTask)
+      requireThat(
+        sourceTask.businessId === businessId() && canTask(u, sourceTask),
+      );
     const approver = await owner(b.approverId);
 
     let r = null;
@@ -727,19 +1658,29 @@ export async function mutate(
       if (!r) fail(404, "Record not found");
       requireThat(recordAccess(u, r!));
       if (
-        ["In review", "Approved"].includes(r!.status) ||
-        (r!.module === "Content Studio" &&
-          (r!.fields as Record<string, unknown>).publicationStatus === "Posted")
+        kind === "Approval" &&
+        (["In review", "Approved"].includes(r!.status) ||
+          (r!.module === "Content Studio" &&
+            (r!.fields as Record<string, unknown>).publicationStatus ===
+              "Posted"))
       )
         fail(409, "This record has already been submitted");
     }
     requireThat(
       approver.role === "EXECUTIVE" ||
-        (r?.center === "Marketing" && approver.role === "OPERATIONS_MANAGER"),
+        (kind === "Approval" &&
+          r?.center === "Marketing" &&
+          approver.role === "OPERATIONS_MANAGER"),
       "Only the executive or marketing operations reviewer can approve this record",
     );
+    const requestCenter =
+      r?.center ?? sourceTask?.center ?? String(b.center ?? u.center);
+    if (!centers.some((center) => center === requestCenter))
+      fail(400, "Choose a valid center");
+    if (!r && !sourceTask) requireThat(canCenter(u, requestCenter));
     const fields = (r?.fields ?? {}) as Record<string, unknown>;
     if (
+      kind === "Approval" &&
       r?.module === "Influencer Marketing" &&
       fields.rate === undefined &&
       fields.fee === undefined
@@ -748,6 +1689,7 @@ export async function mutate(
     if (r?.module === "Email Campaigns" && approver.role !== "EXECUTIVE")
       fail(400, "Email campaigns require executive approval");
     if (
+      kind === "Approval" &&
       r?.module === "Content Studio" &&
       fields.reviewStage === "Finished creative" &&
       (!fields.cta || !fields.leadMagnet)
@@ -758,7 +1700,7 @@ export async function mutate(
       );
     requireThat(approver.id !== u.id, "Choose a different reviewer");
     const result = await db.$transaction(async (tx) => {
-      if (r) {
+      if (r && kind === "Approval") {
         const lock = await tx.record.updateMany({
           where: {
             id: r.id,
@@ -818,11 +1760,20 @@ export async function mutate(
           requesterId: u.id,
           approverId: approver.id,
           recordId: r?.id,
+          taskId: sourceTask?.id,
+          kind,
+          priority,
+          center: requestCenter,
           businessId: businessId(),
         },
       });
     });
-    await notify(approver.id, `Approval requested: ${result.title}`);
+    await notify(
+      approver.id,
+      `${kind} requested: ${result.title}`,
+      sourceTask?.id,
+      result.id,
+    );
     await audit(
       u,
       "Approval requested",
@@ -852,7 +1803,7 @@ export async function mutate(
         },
       });
       if (!changed.count) fail(409, "This request was already decided");
-      if (a!.recordId) {
+      if (a!.recordId && a!.kind === "Approval") {
         const record = await tx.record.findUniqueOrThrow({
           where: { id: a!.recordId },
         });
@@ -884,7 +1835,12 @@ export async function mutate(
         });
       }
     });
-    await notify(a!.requesterId, `${a!.title}: ${b.status}. ${note}`);
+    await notify(
+      a!.requesterId,
+      `${a!.title}: ${b.status}. ${note}`,
+      a!.taskId ?? undefined,
+      a!.id,
+    );
     await audit(u, `Approval ${b.status}`, a!.id, "Executive", note);
     return {};
   }
@@ -1080,9 +2036,25 @@ export async function mutate(
       industryKey: industryKey(text(b.industry, "Industry", 200)),
       description: optional(b.description),
     };
+    const profile = {
+      teamSize: String(b.teamSize || "Unspecified"),
+      operatingModel: String(b.operatingModel || "Unspecified"),
+    };
+    const recommendations = capabilityRecommendations(profile);
     const result = b.id
       ? await db.business.update({ where: { id: String(b.id) }, data })
-      : await db.business.create({ data });
+      : await db.business.create({
+          data: {
+            ...data,
+            workspaceConfig: {
+              profile,
+              disabled: Object.entries(recommendations)
+                .filter(([, enabled]) => !enabled)
+                .map(([key]) => key),
+              permissions: {},
+            },
+          },
+        });
     await audit(u, "Business saved", result.id, u.center, result.name);
     return result;
   }

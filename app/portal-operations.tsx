@@ -14,7 +14,9 @@ export function PortalOperations({ data }: { data: Workspace }) {
   const state = useOperations<TeamView>(data.activeBusinessId, "team"),
     [editor, setEditor] = useState(false),
     [editing, setEditing] = useState<PortalMember | null>(null),
-    [request, setRequest] = useState(false);
+    [request, setRequest] = useState(false),
+    [routing, setRouting] = useState<TeamView["inbox"][number] | null>(null),
+    [routeCommand, setRouteCommand] = useState("");
   async function member(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -29,6 +31,23 @@ export function PortalOperations({ data }: { data: Workspace }) {
   }
   async function makeRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (routing) {
+      const body = Object.fromEntries(new FormData(e.currentTarget));
+      const result = await state.call<{ status: string; error?: string }>(
+        "route-intake",
+        {
+          ...body,
+          id: routing.id,
+          version: routing.version,
+          commandId: routeCommand,
+        },
+      );
+      if (result) {
+        setRequest(false);
+        setRouting(null);
+      }
+      return;
+    }
     if (
       await state.call(
         "portal-request",
@@ -53,7 +72,12 @@ export function PortalOperations({ data }: { data: Workspace }) {
           >
             Map portal member
           </button>
-          <button onClick={() => setRequest(true)}>
+          <button
+            onClick={() => {
+              setRouting(null);
+              setRequest(true);
+            }}
+          >
             Prepare source request
           </button>
         </>
@@ -163,6 +187,36 @@ export function PortalOperations({ data }: { data: Workspace }) {
                         <td>{i.preferredMemberId || "Not selected"}</td>
                         <td>
                           <Badge>{i.status}</Badge>
+                          {state.data?.liveAssignments &&
+                            ["Pending review", "Rejected"].includes(
+                              i.status,
+                            ) && (
+                              <button
+                                onClick={() => {
+                                  setRouting(i);
+                                  setRouteCommand(crypto.randomUUID());
+                                  setRequest(true);
+                                }}
+                              >
+                                Route submitted intake
+                              </button>
+                            )}
+                          {i.localCommandId &&
+                            ["Routing", "Needs review"].includes(i.status) && (
+                              <button
+                                disabled={state.busy}
+                                onClick={() =>
+                                  void state.call("reconcile-remote", {
+                                    id: i.localCommandId,
+                                  })
+                                }
+                              >
+                                Check source receipt
+                              </button>
+                            )}
+                          {i.sourceCommandId && (
+                            <small>Source command: {i.sourceCommandId}</small>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -294,7 +348,9 @@ export function PortalOperations({ data }: { data: Workspace }) {
       )}
       {request && (
         <SidePanel
-          title="Prepare a source handoff"
+          title={
+            routing ? "Route submitted intake" : "Prepare a source handoff"
+          }
           close={() => setRequest(false)}
         >
           <form className="edit-form" onSubmit={makeRequest}>
@@ -303,21 +359,35 @@ export function PortalOperations({ data }: { data: Workspace }) {
                 {state.error}
               </p>
             )}
+            {!routing && (
+              <label className="field">
+                <span>Request type</span>
+                <select name="type">
+                  <option value="assignment">Return assignment</option>
+                  <option value="invitation">Portal invitation</option>
+                  <option value="access">Portal access</option>
+                </select>
+              </label>
+            )}
             <label className="field">
-              <span>Request type</span>
-              <select name="type">
-                <option value="assignment">Return assignment</option>
-                <option value="invitation">Portal invitation</option>
-                <option value="access">Portal access</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Return ID or invitation target</span>
-              <input name="targetId" required maxLength={160} />
+              <span>
+                {routing
+                  ? "Source return ID for this intake"
+                  : "Return ID or invitation target"}
+              </span>
+              <input
+                name={routing ? "returnId" : "targetId"}
+                required
+                maxLength={160}
+              />
             </label>
             <label className="field">
               <span>Mapped member</span>
-              <select name="memberId">
+              <select
+                name="memberId"
+                defaultValue={routing?.preferredMemberId ?? ""}
+                required={!!routing}
+              >
                 <option value="">No existing member</option>
                 {state.data?.members
                   .filter((m) => m.active)
@@ -329,11 +399,12 @@ export function PortalOperations({ data }: { data: Workspace }) {
               </select>
             </label>
             <p>
-              The request and leader routing will be saved for review. Source
-              delivery is unavailable until ATD adds the required API.
+              {routing
+                ? "The current source return is checked against this submitted intake before assignment. Only a confirmed ATD receipt marks the inbox item Assigned. No client profile is duplicated."
+                : "This saves a local handoff reference. Use the live roster controls above for source invitations and access, or route an inbox submission when your mapped source member supports assignment."}
             </p>
             <button className="primary" disabled={state.busy}>
-              Save pending handoff
+              {routing ? "Assign in ATD" : "Save pending handoff"}
             </button>
           </form>
         </SidePanel>

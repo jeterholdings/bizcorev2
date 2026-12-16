@@ -1,3 +1,4 @@
+import { moduleEnabled } from "./workspace-capabilities";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { MarketingDelivery, Prisma, User } from "@prisma/client";
 import { businessId } from "./business-context";
@@ -254,6 +255,12 @@ async function queueCampaign(
   if (!configured)
     throw new HttpError(503, "Configure campaign email delivery first");
   return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId() + ":workspace"}))::text`;
+    const workspace = await tx.business.findUniqueOrThrow({
+      where: { id: businessId() },
+    });
+    if (!moduleEnabled(workspace.workspaceConfig, "Email Marketing"))
+      throw new HttpError(409, "Email marketing is disabled");
     const campaign = await tx.record.findFirst({
       where: { ...marketingScope(), id: campaignId },
     });

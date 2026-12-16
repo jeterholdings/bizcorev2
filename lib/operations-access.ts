@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { businessId, currentBusiness } from "./business-context";
-import { serviceAccess, financeAccess, manages } from "./config";
+import { serviceAccess, financeAccess, manages, canAction } from "./config";
 import { HttpError } from "./errors";
 import { atdStatus } from "./atd-connection";
 import { capabilities, type Capability } from "./operations-policy";
@@ -17,6 +17,17 @@ export async function allowedCapabilities(user: User): Promise<Capability[]> {
   return capabilities.filter(
     (c) =>
       grant?.capabilities.includes(c) &&
+      canAction(
+        user,
+        c === "tax.finance.confirm" ? "Finance" : "Operations",
+        c === "tax.finance.confirm"
+          ? "approve"
+          : c.endsWith(".read") || c === "tax.read"
+            ? "view"
+            : c.endsWith(".manage")
+              ? "administer"
+              : "edit",
+      ) &&
       (c.startsWith("communications.")
         ? manages(user)
         : c === "tax.finance.confirm"

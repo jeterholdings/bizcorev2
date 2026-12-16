@@ -18,18 +18,18 @@ Live return lists are paginated in the mapped actor's current scope, rather than
 
 ## Acceptance matrix
 
-| Meeting requirement / risk | Evidence |
-| --- | --- |
-| Separate leads and retained clients | Full lead conversion, service workflow, follow-up and business isolation suites; separate browser views |
-| Work returns in BizCore | Browser edits preparation fees and receives a confirmed receipt; a separate direct ATD read verifies 31,500 cents persisted |
-| Preserve tax years and historical records | Connected tests preserve three separate years for one intake and reject historical workflow changes |
-| Source compliance / signature / filing authority | Source-service regression suite plus connected transmission prerequisite rejection; no IRS submission is attempted |
-| Accurate command outcomes | Exact retry persists one source command; stale revisions reject; rejected/unknown states remain visible |
-| Real member authorization | Connected tests reject read-only source writes despite local capability, revoke local mappings, revoke source membership, reject an existing other-tenant return, and prevent mapped-token access to the legacy CEO bridge |
-| Finance imports | Connected v2 full reconciliation imports one accepted return once across repeated syncs; a synthetic deposit confirmation persists in ATD without creating bank reconciliation; broader finance suite checks pagination, source changes, acknowledgment ambiguity, and local permissions |
-| Team portal visibility | Live source membership/onboarding roster in the browser; source changes remain subject to ATD role and eligibility rules |
-| Company email / notifications | Live ATD notification metadata in browser; pause/resume changes the actual source tenant; provider acceptance remains separate from delivered and in-app read |
-| Management customization | Existing task policy and layout persistence tests plus browser view of customization |
+| Meeting requirement / risk                       | Evidence                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Separate leads and retained clients              | Full lead conversion, service workflow, follow-up and business isolation suites; separate browser views                                                                                                                                                                                  |
+| Work returns in BizCore                          | Browser edits preparation fees and receives a confirmed receipt; a separate direct ATD read verifies 31,500 cents persisted                                                                                                                                                              |
+| Preserve tax years and historical records        | Connected tests preserve three separate years for one intake and reject historical workflow changes                                                                                                                                                                                      |
+| Source compliance / signature / filing authority | Source-service regression suite plus connected transmission prerequisite rejection; no IRS submission is attempted                                                                                                                                                                       |
+| Accurate command outcomes                        | Exact retry persists one source command; stale revisions reject; rejected/unknown states remain visible                                                                                                                                                                                  |
+| Real member authorization                        | Connected tests reject read-only source writes despite local capability, revoke local mappings, revoke source membership, reject an existing other-tenant return, and prevent mapped-token access to the legacy CEO bridge                                                               |
+| Finance imports                                  | Connected v2 full reconciliation imports one accepted return once across repeated syncs; a synthetic deposit confirmation persists in ATD without creating bank reconciliation; broader finance suite checks pagination, source changes, acknowledgment ambiguity, and local permissions |
+| Team portal visibility                           | Live source membership/onboarding roster in the browser; source changes remain subject to ATD role and eligibility rules                                                                                                                                                                 |
+| Company email / notifications                    | Live ATD notification metadata in browser; pause/resume changes the actual source tenant; provider acceptance remains separate from delivered and in-app read                                                                                                                            |
+| Management customization                         | Existing task policy and layout persistence tests plus browser view of customization                                                                                                                                                                                                     |
 
 ## Verification commands and results
 
@@ -57,3 +57,7 @@ Cloud document upload/scanning, real signature email, onboarding invitation deli
 ## Sidebar CRM and dashboard correction
 
 CRM and Dashboard now have direct sidebar entries. CRM navigation and the tax dashboard widget follow the selected business's tax/general industry profile; changing businesses resets the page to the authorized workspace. The tax CRM has a focused set of relationship and return tabs. Dashboard customization waits for saved preferences to load, and an unavailable ATD source no longer prevents unrelated widgets or customization from loading. The isolated browser check in `scripts/verify-crm-navigation.mjs` verified six behaviors, including width/filter persistence after reload and business switching. Recording: `test-results/sidebar-crm-dashboard/sidebar-crm-dashboard.webm`.
+
+## December 16 follow-up
+
+Read-only inspection confirms staging retains its Connected legacy ATD connection with tax preview and finance sync enabled. The local database's disconnected state was not evidence of a staging disconnection. Source PR #135 is present in current remote main/develop history. The layout-preserving [meeting completion](tax-meeting-completion-2026-12-16.md) adds inbox routing receipts, source pipeline metadata, company email pause/resume, and explicit preview limits. Its companion source changes are on `feat/tax-meeting-completion` at `3cdcefcc`. The verified staging business currently has no v2 actor grants; these require deliberate member verification, rather than replacing the existing connection.

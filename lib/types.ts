@@ -1,5 +1,7 @@
 import type { RevisionData } from "./revision-types";
 export type Person = {
+  centerPermissions?: Record<string, import("./config").CenterPermission>;
+  teamIds?: string[];
   id: string;
   name: string;
   email: string;
@@ -12,6 +14,8 @@ export type Person = {
   accountManaged?: boolean;
 };
 export type Business = {
+  workspaceConfig?: unknown;
+  workspaceVersion?: number;
   id: string;
   ownerId: string | null;
   name: string;
@@ -21,6 +25,22 @@ export type Business = {
   description: string;
 };
 export type Task = {
+  processRecordId?: string | null;
+  processRevision?: string | null;
+  processContext?: {
+    instructions?: string;
+    roles?: string;
+    documentation?: string;
+  } | null;
+  processSteps?: {
+    id: string;
+    position: number;
+    title: string;
+    requiresEvidence: boolean;
+    done: boolean;
+    evidence: string;
+    completedAt?: string | null;
+  }[];
   importReference?: string | null;
   id: string;
   title: string;
@@ -57,6 +77,11 @@ export type WorkRecord = {
   updatedAt: string;
 };
 export type Approval = {
+  kind?: string;
+  priority?: string;
+  center?: string | null;
+  taskId?: string | null;
+  decidedAt?: string | null;
   id: string;
   title: string;
   description: string;
@@ -77,6 +102,7 @@ export type Message = {
   createdAt: string;
 };
 export type Workspace = RevisionData & {
+  peopleIdentities?: { id: string; title: string }[];
   activeBusinessId: string;
   isBusinessOwner: boolean;
   memberships: {
@@ -96,6 +122,8 @@ export type Workspace = RevisionData & {
   approvals: Approval[];
   messages: Message[];
   notifications: {
+    recordId?: string | null;
+    approvalId?: string | null;
     id: string;
     title: string;
     taskId: string | null;

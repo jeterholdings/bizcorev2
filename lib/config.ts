@@ -45,6 +45,7 @@ export const modules: Record<string, string[]> = {
   Operations: [
     "Business Operations",
     "Service Delivery",
+    "Projects & Initiatives",
     "Processes & SOPs",
     "Meetings",
     "Training & Development",
@@ -57,6 +58,8 @@ export const modules: Record<string, string[]> = {
     "Bugs & Incidents",
     "Technical Documentation",
     "Infrastructure",
+    "System Access",
+    "Technology Support",
   ],
   Marketing: [
     "Brand Portfolio",
@@ -71,10 +74,19 @@ export const modules: Record<string, string[]> = {
     "Email Campaigns",
     "Email Templates",
   ],
-  Finance: ["Finance Register"],
+  Finance: [
+    "Finance Register",
+    "Balances Due",
+    "Cash Movements",
+    "Budget Plans",
+  ],
   HR: [
+    "People Directory",
+    "People Transitions",
+    "Hiring Roles",
     "Talent Management",
     "Workforce",
+    "Pay Arrangements",
     "Payroll & Compensation",
     "Performance & Growth",
     "Policies & Documents",
@@ -133,6 +145,7 @@ export const moduleFields: Record<string, Field[]> = {
     { key: "outcome", label: "Operating target" },
   ],
   "Service Delivery": [
+    { key: "contactId", label: "Customer", type: "contact" },
     { key: "client", label: "Client / account", required: true },
     { key: "service", label: "Service", required: true },
     { key: "reference", label: "Case reference" },
@@ -350,6 +363,79 @@ export const moduleFields: Record<string, Field[]> = {
     { key: "url", label: "Source URL", type: "url" },
   ],
 };
+// Preserve legacy goal modules while giving all goals the same planning fields.
+for (const module of [
+  "Business Strategy",
+  "Business Portfolio",
+  "Leadership & Accountability",
+]) {
+  const common: Field[] = [
+    { key: "target", label: "Measurable target" },
+    { key: "metric", label: "Success measure" },
+    { key: "progress", label: "Reported progress (%)", type: "number" },
+    {
+      key: "priority",
+      label: "Priority",
+      options: ["Low", "Normal", "High", "Critical"],
+    },
+    { key: "linkedTaskIds", label: "Linked assignments", type: "task-links" },
+    {
+      key: "linkedInitiativeIds",
+      label: "Linked initiatives",
+      type: "initiative-links",
+    },
+  ];
+  moduleFields[module].push(
+    ...common.filter(
+      (field) =>
+        !moduleFields[module].some((existing) => existing.key === field.key),
+    ),
+  );
+}
+moduleFields["Executive Affairs"].push(
+  { key: "outcome", label: "Decision outcome", type: "textarea" },
+  {
+    key: "priority",
+    label: "Priority",
+    options: ["Low", "Normal", "High", "Critical"],
+  },
+  { key: "sourceRecordId", label: "Source record", type: "record-link" },
+  { key: "sourceTaskId", label: "Source assignment", type: "task-link" },
+);
+for (const module of ["Business Operations", "Service Delivery"])
+  moduleFields[module].push({
+    key: "linkedTaskIds",
+    label: "Supporting assignments",
+    type: "task-links",
+  });
+moduleFields["Projects & Initiatives"].push(
+  { key: "milestones", label: "Milestones", type: "milestones" },
+  { key: "linkedTaskIds", label: "Supporting assignments", type: "task-links" },
+);
+moduleFields["Processes & SOPs"].push(
+  { key: "roles", label: "Responsible roles" },
+  { key: "documentation", label: "Supporting document URL", type: "url" },
+  {
+    key: "evidenceRequired",
+    label: "Require step evidence",
+    options: ["No", "Yes"],
+  },
+);
+moduleFields["Risks & Issues"].push(
+  { key: "kind", label: "Type", options: ["Issue", "Risk"] },
+  {
+    key: "resolution",
+    label: "Resolution or closure rationale",
+    type: "textarea",
+  },
+  { key: "reviewOn", label: "Next review", type: "date" },
+  { key: "linkedTaskIds", label: "Affected assignments", type: "task-links" },
+  {
+    key: "projectId",
+    label: "Affected project",
+    linkedModule: "Projects & Initiatives",
+  },
+);
 export const taskStatuses = [
   "To do",
   "In progress",
@@ -366,27 +452,60 @@ export const recordStatuses = [
   "Rejected",
   "Completed",
 ];
+export type CenterPermission = {
+  view?: boolean;
+  create?: boolean;
+  edit?: boolean;
+  approve?: boolean;
+  administer?: boolean;
+  scope?: "own" | "assigned" | "team" | "business";
+};
 export type Actor = {
+  centerPermissions?: Record<string, CenterPermission>;
+  teamIds?: string[];
   id: string;
   role: string;
   center: string;
   centerAccess?: string[];
 };
 export const isExecutive = (u: Actor) => u.role === "EXECUTIVE";
+export const canAction = (
+  u: Actor,
+  c: string,
+  action: "view" | "create" | "edit" | "approve" | "administer",
+) =>
+  u.centerPermissions?.[c]?.view !== false &&
+  u.centerPermissions?.[c]?.[action] !== false;
+export const scopeAllows = (
+  u: Actor,
+  c: string,
+  r: { ownerId?: string; creatorId?: string; assigneeId?: string },
+) => {
+  const scope = u.centerPermissions?.[c]?.scope;
+  if (!scope || scope === "business") return true;
+  if (scope === "own") return r.ownerId === u.id || r.creatorId === u.id;
+  if (scope === "assigned") return r.ownerId === u.id || r.assigneeId === u.id;
+  return [u.id, ...(u.teamIds ?? [])].some((id) =>
+    [r.ownerId, r.assigneeId, r.creatorId].includes(id),
+  );
+};
 export const canCenter = (u: Actor, c: string) =>
-  isExecutive(u) || u.center === c || !!u.centerAccess?.includes(c);
+  canAction(u, c, "view") &&
+  (isExecutive(u) || u.center === c || !!u.centerAccess?.includes(c));
 export const manages = (u: Actor) => u.role !== "TEAM_MEMBER";
 export const canTask = (
   u: Actor,
   t: { center: string; assigneeId: string; creatorId: string },
 ) =>
-  isExecutive(u) ||
-  t.assigneeId === u.id ||
-  t.creatorId === u.id ||
-  (manages(u) &&
-    (canCenter(u, t.center) ||
-      (u.role === "OPERATIONS_MANAGER" &&
-        !["Executive", "HR", "Finance"].includes(t.center))));
+  canAction(u, t.center, "view") &&
+  scopeAllows(u, t.center, t) &&
+  (isExecutive(u) ||
+    t.assigneeId === u.id ||
+    t.creatorId === u.id ||
+    (manages(u) &&
+      (canCenter(u, t.center) ||
+        (u.role === "OPERATIONS_MANAGER" &&
+          !["Executive", "HR", "Finance"].includes(t.center)))));
 
 moduleFields["Finance Register"] = moduleFields["Money & Investments"];
 moduleFields["Brand Portfolio"].push(
@@ -500,14 +619,307 @@ export const guidedMarketingModules = [
   "Email Templates",
 ];
 export const availableCenters = (u: Actor) =>
-  isExecutive(u) ? [...centers] : centers.filter((c) => canCenter(u, c));
+  centers.filter((c) => canCenter(u, c));
 export const crmAccess = (u: Actor) =>
-  isExecutive(u) || canCenter(u, "Operations") || canCenter(u, "Marketing");
-export const serviceAccess = (u: Actor) =>
-  isExecutive(u) || canCenter(u, "Operations");
-export const financeAccess = (u: Actor) =>
-  isExecutive(u) || canCenter(u, "Finance");
+  canCenter(u, "Operations") || canCenter(u, "Marketing");
+export const serviceAccess = (u: Actor) => canCenter(u, "Operations");
+export const financeAccess = (u: Actor) => canCenter(u, "Finance");
 
 moduleFields["Content Studio"] = moduleFields["Content Studio"].filter(
   (f) => !["published", "publicationStatus"].includes(f.key),
 );
+
+moduleFields["Brand Portfolio"].push(
+  { key: "needs", label: "Customer needs", type: "textarea" },
+  { key: "offer", label: "Offer", type: "textarea" },
+  { key: "evidence", label: "Audience research / evidence", type: "textarea" },
+);
+moduleFields["Campaign Studio"].push(
+  {
+    key: "activityKind",
+    label: "Activity type",
+    options: [
+      "Campaign",
+      "Event",
+      "Partnership",
+      "Referral",
+      "Community",
+      "Other",
+    ],
+  },
+  { key: "successMeasure", label: "Success measure" },
+);
+moduleFields["Analytics & Insights"].push(
+  {
+    key: "campaign",
+    label: "Growth activity",
+    linkedModule: "Campaign Studio",
+  },
+  { key: "metric", label: "Outcome measure" },
+  { key: "unit", label: "Unit" },
+  { key: "actual", label: "Reported result", type: "number" },
+  { key: "target", label: "Target", type: "number" },
+  {
+    key: "attribution",
+    label: "Attribution method / limitations",
+    type: "textarea",
+  },
+);
+
+moduleFields["Infrastructure"].push(
+  { key: "purpose", label: "Business purpose", type: "textarea" },
+  {
+    key: "category",
+    label: "Type",
+    options: ["Software", "Service", "Equipment", "Other"],
+  },
+  {
+    key: "financeRecord",
+    label: "Financial record",
+    linkedModule: "Finance Register",
+  },
+);
+moduleFields["People Directory"] = [
+  {
+    key: "relationship",
+    label: "Relationship",
+    options: ["Employee", "Contractor", "Temporary", "Other"],
+    required: true,
+  },
+  { key: "email", label: "Contact email", type: "email" },
+  { key: "position", label: "Position / responsibilities" },
+  { key: "department", label: "Department" },
+  { key: "startsOn", label: "Start date", type: "date" },
+  { key: "endsOn", label: "End date", type: "date" },
+  { key: "userId", label: "Optional BizCore account", type: "user" },
+];
+moduleFields["People Transitions"] = [
+  {
+    key: "person",
+    label: "Person",
+    linkedModule: "People Directory",
+    required: true,
+  },
+  {
+    key: "kind",
+    label: "Transition",
+    options: ["Onboarding", "Offboarding"],
+    required: true,
+  },
+  {
+    key: "checklist",
+    label: "Required steps",
+    type: "textarea",
+    required: true,
+  },
+  {
+    key: "linkedTaskIds",
+    label: "Assigned transition work",
+    type: "task-links",
+  },
+  { key: "documents", label: "Restricted document reference", type: "url" },
+  {
+    key: "accessStatus",
+    label: "Access administration",
+    options: ["Not required", "Requested", "Confirmed"],
+  },
+  {
+    key: "confirmation",
+    label: "Confirmation / completion evidence",
+    type: "textarea",
+  },
+];
+moduleFields["System Access"] = [
+  {
+    key: "system",
+    label: "Tool or system",
+    linkedModule: "Infrastructure",
+    required: true,
+  },
+  { key: "person", label: "Person", type: "user", required: true },
+  {
+    key: "kind",
+    label: "Action",
+    options: [
+      "Request access",
+      "Review access",
+      "Remove access",
+      "Security concern",
+    ],
+    required: true,
+  },
+  {
+    key: "externalStatus",
+    label: "External change",
+    options: ["Requested", "In progress", "Confirmed", "Not required"],
+    required: true,
+  },
+  {
+    key: "confirmation",
+    label: "Provider confirmation / evidence",
+    type: "textarea",
+  },
+  { key: "reviewOn", label: "Review date", type: "date" },
+  { key: "linkedTaskIds", label: "Supporting work", type: "task-links" },
+];
+moduleFields["Technology Support"] = [
+  {
+    key: "system",
+    label: "Affected system",
+    linkedModule: "Infrastructure",
+    required: true,
+  },
+  {
+    key: "kind",
+    label: "Type",
+    options: ["Problem", "Interruption", "Maintenance"],
+    required: true,
+  },
+  {
+    key: "severity",
+    label: "Priority",
+    options: ["Low", "Normal", "High", "Critical"],
+  },
+  {
+    key: "resolution",
+    label: "Resolution / maintenance outcome",
+    type: "textarea",
+  },
+  { key: "linkedTaskIds", label: "Supporting work", type: "task-links" },
+  {
+    key: "issue",
+    label: "Significant operational issue",
+    linkedModule: "Risks & Issues",
+  },
+];
+
+moduleFields["Finance Register"].push(
+  { key: "counterparty", label: "Counterparty" },
+  { key: "supportingDocument", label: "Supporting document", type: "url" },
+);
+moduleFields["Balances Due"] = [
+  {
+    key: "direction",
+    label: "Balance type",
+    options: ["Receivable", "Payable"],
+    required: true,
+  },
+  { key: "counterparty", label: "Counterparty", required: true },
+  { key: "amount", label: "Amount owed (USD)", type: "number", required: true },
+  {
+    key: "incomeExpense",
+    label: "Related earned / incurred record",
+    linkedModule: "Finance Register",
+  },
+  { key: "reference", label: "Supporting reference", required: true },
+  { key: "document", label: "Optional invoice / bill document", type: "url" },
+];
+moduleFields["Cash Movements"] = [
+  {
+    key: "direction",
+    label: "Cash direction",
+    options: ["In", "Out"],
+    required: true,
+  },
+  { key: "amount", label: "Amount (USD)", type: "number", required: true },
+  { key: "date", label: "Movement date", type: "date", required: true },
+  { key: "account", label: "Cash / bank account", required: true },
+  {
+    key: "reference",
+    label: "Unique payment / opening balance reference",
+    required: true,
+  },
+  { key: "counterparty", label: "Counterparty" },
+  {
+    key: "incomeExpense",
+    label: "Earned / incurred source",
+    linkedModule: "Finance Register",
+  },
+  {
+    key: "balance",
+    label: "Optional outstanding balance",
+    linkedModule: "Balances Due",
+  },
+  { key: "statementReference", label: "Reconciled statement reference" },
+  { key: "reconciledOn", label: "Reconciled date", type: "date" },
+];
+moduleFields["Budget Plans"] = [
+  { key: "period", label: "Budget month", type: "month", required: true },
+  {
+    key: "amount",
+    label: "Spending plan (USD)",
+    type: "number",
+    required: true,
+  },
+  {
+    key: "scope",
+    label: "Comparison scope",
+    options: ["All expenses"],
+    required: true,
+  },
+];
+
+moduleFields["Pay Arrangements"] = [
+  {
+    key: "person",
+    label: "Person",
+    linkedModule: "People Directory",
+    required: true,
+  },
+  {
+    key: "basis",
+    label: "Pay basis",
+    options: ["Salary", "Hourly", "Contract", "Other"],
+    required: true,
+  },
+  {
+    key: "amount",
+    label: "Agreed amount (USD)",
+    type: "number",
+    required: true,
+  },
+  { key: "frequency", label: "Period / terms", required: true },
+  { key: "effectiveOn", label: "Effective date", type: "date", required: true },
+  { key: "endsOn", label: "End date", type: "date" },
+  {
+    key: "changeReason",
+    label: "Change reason",
+    type: "textarea",
+    required: true,
+  },
+  { key: "financeReference", label: "Finance handoff reference" },
+];
+
+moduleFields["Hiring Roles"] = [
+  { key: "department", label: "Department" },
+  {
+    key: "requirements",
+    label: "Role requirements",
+    type: "textarea",
+    required: true,
+  },
+  { key: "openings", label: "Openings", type: "number" },
+];
+moduleFields["Talent Management"].push(
+  { key: "role", label: "Open role", linkedModule: "Hiring Roles" },
+  { key: "interviewOn", label: "Interview date", type: "date" },
+  { key: "interviewNotes", label: "Interview notes", type: "textarea" },
+  { key: "offer", label: "Offer terms", type: "textarea" },
+);
+moduleFields["People Directory"].push({
+  key: "sourceCandidate",
+  label: "Hiring source",
+  linkedModule: "Talent Management",
+});
+moduleFields["Workforce"]
+  .find((f) => f.key === "kind")!
+  .options!.push("Absence");
+
+moduleFields["System Access"].find((f) => f.key === "person")!.required = false;
+moduleFields["System Access"].find((f) => f.key === "person")!.label =
+  "Optional BizCore account";
+moduleFields["System Access"].push({
+  key: "worker",
+  label: "Working profile (including people without logins)",
+  type: "worker",
+});
