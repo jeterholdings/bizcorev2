@@ -14,7 +14,11 @@ import {
   json,
 } from "./operations-access";
 
-export async function remoteCommand(u: User, b: Record<string, unknown>) {
+export async function remoteCommand(
+  u: User,
+  b: Record<string, unknown>,
+  expectedSource?: { tenantId: string; revision: number; origin: string },
+) {
   const operation = text(b.operation, "Operation", 80),
     contract = commandContracts[operation as keyof typeof commandContracts];
   if (!contract) throw new HttpError(400, "Unknown source operation");
@@ -26,6 +30,16 @@ export async function remoteCommand(u: User, b: Record<string, unknown>) {
   const c = await source(),
     targetId = text(b.targetId, "Source target", 100),
     input = object(b.input ?? {});
+  if (
+    expectedSource &&
+    (c.tenantId !== expectedSource.tenantId ||
+      c.revision !== expectedSource.revision ||
+      c.origin !== expectedSource.origin)
+  )
+    throw new HttpError(
+      409,
+      "Source connection changed during intake review; no assignment was sent",
+    );
   const requestId =
     typeof b.commandId === "string" ? b.commandId : randomUUID();
   if (

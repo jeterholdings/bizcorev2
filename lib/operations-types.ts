@@ -77,6 +77,7 @@ export type PortalMember = {
   version: number;
 };
 export type TeamView = {
+  liveAssignments?: boolean;
   members: PortalMember[];
   requests: {
     id: string;
@@ -90,6 +91,9 @@ export type TeamView = {
     id: string;
     intakeId: string;
     preferredMemberId: string;
+    version?: number;
+    sourceCommandId?: string | null;
+    localCommandId?: string;
     status: string;
   }[];
   onboarding: {
@@ -132,6 +136,7 @@ export type CommunicationView = {
   remoteAvailable: boolean;
 };
 export type DashboardView = {
+  taxPreviewLimit?: number | null;
   taxError?: string;
   layout: Record<string, "full" | "half">;
   filters: { taskView: string };
@@ -159,6 +164,7 @@ export type DashboardView = {
   limited: boolean;
 };
 export type AccessView = {
+  connection?: { state: string; protocolVersion: number } | null;
   actorGrants?: {
     userId: string;
     sourceMembershipId: string;

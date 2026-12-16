@@ -143,6 +143,7 @@ export function ManagementDashboard({
             </section>
           )}
           <div className="info">
+            Delivery and workload show up to 100 authorized assignments.
             Financial summaries reflect recorded invoices and receipts, rather
             than live bank balances.
             {industryProfile(
@@ -152,8 +153,11 @@ export function ManagementDashboard({
             ).key === "tax" && (
               <>
                 {" "}
-                Tax figures were last checked {formatDate(state.data.freshness)}
-                .
+                Tax counts are a bounded preview, not complete company totals.{" "}
+                {state.data.taxPreviewLimit
+                  ? `The current source page contains at most ${state.data.taxPreviewLimit} returns. `
+                  : "Legacy counts follow the connected snapshot limits. "}
+                Last checked {formatDate(state.data.freshness)}.
               </>
             )}
           </div>

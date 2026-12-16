@@ -1,3 +1,4 @@
+import { routeSubmittedIntake } from "./intake-routing";
 import type { User } from "@prisma/client";
 import { db } from "./db";
 import {
@@ -34,6 +35,7 @@ export async function operationsMutation(
   const selected = businessId();
   if (b.businessId && b.businessId !== selected)
     throw new HttpError(403, "Switch business workspaces first");
+  if (action === "route-intake") return routeSubmittedIntake(u, b);
   if (action === "connect-actor") return operationalConnect(u, b);
   if (action === "remote-command") return remoteCommand(u, b);
   if (action === "reconcile-remote") {
@@ -42,7 +44,7 @@ export async function operationsMutation(
         businessId: selected,
         actorId: u.id,
         id: text(b.id, "Command"),
-        status: { in: ["Needs review", "Sending"] },
+        status: { in: ["Needs review", "Sending", "Confirmed", "Rejected"] },
       },
     });
     if (!item)
@@ -70,14 +72,35 @@ export async function operationsMutation(
         : receipt.state === "REJECTED"
           ? "Rejected"
           : "Needs review";
-    await db.integrationCommand.update({
-      where: { id: item.id },
-      data: {
-        status,
-        resultReference: item.idempotencyKey,
-        error: status === "Confirmed" ? "" : `Source ${String(receipt.state)}`,
-        leaseUntil: null,
-      },
+    await db.$transaction(async (tx) => {
+      await tx.integrationCommand.update({
+        where: { id: item.id },
+        data: {
+          status,
+          resultReference: item.idempotencyKey,
+          error:
+            status === "Confirmed" ? "" : `Source ${String(receipt.state)}`,
+          leaseUntil: null,
+        },
+      });
+      if (item.type === "return.assign")
+        await tx.integrationInbox.updateMany({
+          where: {
+            businessId: selected,
+            tenantId: c.tenantId,
+            sourceCommandId: item.idempotencyKey,
+            status: { in: ["Routing", "Needs review"] },
+          },
+          data: {
+            status:
+              status === "Confirmed"
+                ? "Assigned"
+                : status === "Rejected"
+                  ? "Rejected"
+                  : "Needs review",
+            version: { increment: 1 },
+          },
+        });
     });
     await log(
       u,

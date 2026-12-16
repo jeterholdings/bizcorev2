@@ -37,6 +37,12 @@ export function IntegrationControls({ data }: { data: Workspace }) {
           <section className="panel padded">
             <h3>ATD member connections</h3>
             <p>
+              {state.data.connection
+                ? `Existing ATD connection: ${state.data.connection.state} · protocol ${state.data.connection.protocolVersion}. `
+                : "No ATD connection is configured for this business. "}
+              {state.data.connection?.protocolVersion === 1
+                ? "The legacy connection remains available. V2 actions require verified member grants. Switching to v2 makes finance use mapped-member authorization; configure the required owner and Finance members before switching. "
+                : ""}
               Map each BizCore member to their own active ATD member and scoped
               token. Local capabilities and source permissions both apply.
               Tokens are encrypted and never shown again.

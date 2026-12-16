@@ -34,8 +34,9 @@ export function CompanyCommunications({ data }: { data: Workspace }) {
       <div className="info">
         Accepted means the email provider accepted the request, not mailbox
         delivery. A read receipt applies only to an in-app notification. ATD
-        notification worker activity is loaded separately below when your member
-        connection permits it.
+        communication history is loaded below when your mapped member and source
+        release permit it. Invitation state, provider acceptance, and provider
+        delivery events remain distinct.
       </div>
       <SourceOperations businessId={data.activeBusinessId} kind="deliveries" />
       {state.data && (

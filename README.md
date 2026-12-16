@@ -180,3 +180,7 @@ Apply pending migrations with `npm run db:migrate` and restart the app. Run `npm
 Marketing, Finance, People / HR, and Technology now have their agreed function workspaces. Owner settings configure optional capabilities and narrower member action/scope permissions. People profiles can exist without logins; hiring preserves its candidate source. Finance separates earned/incurred amounts, outstanding balances, and cash movements.
 
 Apply pending migrations and restart before use. Run `npm run test:centers` for the new server/model checks and `npm run verify:centers` for five-role desktop/mobile presentation checks. See [implementation details and operational boundaries](docs/remaining-centers-2026-12-16.md).
+
+### Tax meeting completion
+
+The existing tax workspace, finance synchronization, and staging ATD connection are preserved. Submitted intake references can route through the existing Team Portals inbox with source-confirmed receipts. Company activity can discover additional ATD delivery pipelines and tenant email pause controls without adding navigation destinations. Companion source deployment and explicitly verified v2 member grants are required for those operations; the existing legacy connection is retained. See [completion and rollout notes](docs/tax-meeting-completion-2026-12-16.md).

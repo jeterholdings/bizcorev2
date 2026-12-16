@@ -55,7 +55,8 @@ export async function receiveLifeIntake(req: Request) {
       throw new HttpError(409, "Intake event identity has different details");
     return { id: existing.id, status: existing.status };
   }
-  const entry = await db.integrationInbox.create({
+  await db.integrationInbox.createMany({
+    skipDuplicates: true,
     data: {
       businessId: selected,
       tenantId: business.atdConnection.tenantId,
@@ -65,6 +66,17 @@ export async function receiveLifeIntake(req: Request) {
       payloadHash,
     },
   });
+  const entry = await db.integrationInbox.findUniqueOrThrow({
+    where: {
+      businessId_tenantId_eventId: {
+        businessId: selected,
+        tenantId: business.atdConnection.tenantId,
+        eventId,
+      },
+    },
+  });
+  if (entry.payloadHash !== payloadHash)
+    throw new HttpError(409, "Intake event identity has different details");
   return { id: entry.id, status: entry.status };
 }
 

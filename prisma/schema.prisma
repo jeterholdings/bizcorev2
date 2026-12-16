@@ -585,6 +585,8 @@ model IntegrationCommand {
  @@index([businessId,status,nextAttemptAt])
 }
 model IntegrationInbox {
+ version Int @default(1)
+ sourceCommandId String?
  id String @id @default(cuid())
  businessId String
  business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
