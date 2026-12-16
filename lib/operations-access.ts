@@ -11,6 +11,10 @@ export const hash = (value: unknown) =>
 export const json = (v: unknown) => v as Prisma.InputJsonValue;
 export async function allowedCapabilities(user: User): Promise<Capability[]> {
   if (currentBusiness().ownerId === user.id) return [...capabilities];
+  const portal = await db.teamPortalAccess.findUnique({
+    where: { businessId_userId: { businessId: businessId(), userId: user.id } },
+  });
+  if (portal && !portal.enabled) return [];
   const grant = await db.capabilityGrant.findUnique({
     where: { businessId_userId: { businessId: businessId(), userId: user.id } },
   });
@@ -28,11 +32,13 @@ export async function allowedCapabilities(user: User): Promise<Capability[]> {
               ? "administer"
               : "edit",
       ) &&
-      (c.startsWith("communications.")
-        ? manages(user)
-        : c === "tax.finance.confirm"
-          ? financeAccess(user)
-          : serviceAccess(user)),
+      (portal?.enabled
+        ? !c.startsWith("communications.")
+        : c.startsWith("communications.")
+          ? manages(user)
+          : c === "tax.finance.confirm"
+            ? financeAccess(user)
+            : serviceAccess(user)),
   );
 }
 export async function requireCapability(u: User, capability: Capability) {

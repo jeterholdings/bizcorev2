@@ -5,6 +5,7 @@ datasource db {
  provider = "postgresql"
 }
 model User {
+ teamPortalAccess TeamPortalAccess[]
  atdActorGrants AtdActorGrant[]
  id String @id @default(cuid())
  name String
@@ -47,6 +48,7 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ teamPortalAccess TeamPortalAccess[]
  workspaceConfig Json?
  workspaceVersion Int @default(1)
  atdActorGrants AtdActorGrant[]
@@ -671,4 +673,15 @@ model TaskProcessStep {
  evidence String @default("")
  completedAt DateTime?
  @@unique([taskId, position])
+}
+
+model TeamPortalAccess {
+ id String @id @default(cuid())
+ businessId String
+ userId String
+ enabled Boolean @default(false)
+ createdAt DateTime @default(now())
+ business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ @@unique([businessId,userId])
 }

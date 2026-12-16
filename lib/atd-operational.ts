@@ -54,6 +54,7 @@ async function exchange(
 export async function operationalConnect(
   owner: User,
   input: Record<string, unknown>,
+  options: { preserveLegacy?: boolean } = {},
 ) {
   requireBusinessOwner(owner);
   const user = await businessMember(text(input.userId, "BizCore member"));
@@ -116,10 +117,11 @@ export async function operationalConnect(
           lastSyncedAt: new Date(),
         },
       }));
-    await tx.atdConnection.update({
-      where: { businessId: businessId() },
-      data: { protocolVersion: 2 },
-    });
+    if (!(options.preserveLegacy && previous?.protocolVersion === 1))
+      await tx.atdConnection.update({
+        where: { businessId: businessId() },
+        data: { protocolVersion: 2 },
+      });
     const data = {
       connectionRevision: c.revision,
       actorMappingId: String(result.actorMappingId),

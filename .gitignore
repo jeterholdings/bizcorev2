@@ -14,3 +14,6 @@ test-results/
 .env*
 
 !.env.example
+
+# Isolated portal verification build outputs
+.next-portal-*/

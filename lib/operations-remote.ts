@@ -157,6 +157,9 @@ export async function remoteCommand(
     ephemeral = {
       result: receipt.result,
       ...(receipt.uploadUrl ? { uploadUrl: receipt.uploadUrl } : {}),
+      ...(typeof receipt.portalUrl === "string"
+        ? { portalUrl: receipt.portalUrl }
+        : {}),
     };
     status =
       receipt.state === "COMPLETED"

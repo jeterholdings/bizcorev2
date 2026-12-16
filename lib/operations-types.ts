@@ -164,6 +164,11 @@ export type DashboardView = {
   limited: boolean;
 };
 export type AccessView = {
+  portalAccounts?: {
+    userId: string;
+    enabled: boolean;
+    user: { name: string; email: string };
+  }[];
   connection?: { state: string; protocolVersion: number } | null;
   actorGrants?: {
     userId: string;

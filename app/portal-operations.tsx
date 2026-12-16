@@ -64,6 +64,11 @@ export function PortalOperations({ data }: { data: Workspace }) {
       retry={() => void state.reload()}
       actions={
         <>
+          <a
+            href={`/team?businessId=${encodeURIComponent(data.activeBusinessId)}`}
+          >
+            Open working team portal
+          </a>
           <button
             onClick={() => {
               setEditing(null);

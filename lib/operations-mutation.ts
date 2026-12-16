@@ -32,6 +32,8 @@ export async function operationsMutation(
   action: string,
   b: Record<string, unknown>,
 ) {
+  if (action === "portal-access")
+    return (await import("./team-portal")).managePortal(u, b);
   const selected = businessId();
   if (b.businessId && b.businessId !== selected)
     throw new HttpError(403, "Switch business workspaces first");

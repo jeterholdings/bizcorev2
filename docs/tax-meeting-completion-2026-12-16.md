@@ -21,6 +21,8 @@ The source remote history confirms ATD PR #135 merged at `4379bb70`; current mai
 
 ## Tax team portal
 
+**Superseded for the new BizCore staff workspace:** [Team portal implementation](team-portal-2026-12-16.md) adds restricted BizCore accounts and direct staff work at `/team`. The paragraphs below record the earlier implementation boundary, not the completed new portal.
+
 The current ATD source already provides the separate practitioner portal, team-lead dashboard, combined team activity/financial review, and role-scoped marketing access. This change adds explicit regression checks that Tax Doctors and Tax Leads retain Email Marketing without company-wide administration links. Existing lead-dashboard database tests verify team-scoped and own-work figures rather than company totals. The practitioner portal layout was not changed.
 
 BizCore's Team Portals screen remains the management surface; professionals do not require BizCore accounts just to use their ATD portal. Source grants do not expand a member's source role or bypass signed agreements, compliance, document, fee, or transmission prerequisites.

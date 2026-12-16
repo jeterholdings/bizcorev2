@@ -341,6 +341,12 @@ export default function App({
       try {
         const d = await request("workspace", undefined, selectedBusiness);
         if (version !== loadVersion.current) return;
+        if (d.portalOnly) {
+          window.location.assign(
+            `/team?businessId=${encodeURIComponent(d.activeBusinessId)}`,
+          );
+          return;
+        }
         activeBusinessHeader = d.activeBusinessId;
         setAccount(null);
         setData(d);
@@ -368,6 +374,12 @@ export default function App({
           try {
             const d = await request("workspace", undefined, "");
             if (version !== loadVersion.current) return;
+            if (d.portalOnly) {
+              window.location.assign(
+                `/team?businessId=${encodeURIComponent(d.activeBusinessId)}`,
+              );
+              return;
+            }
             activeBusinessHeader = d.activeBusinessId;
             setAccount(null);
             setData(d);

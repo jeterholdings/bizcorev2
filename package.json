@@ -37,7 +37,9 @@
     "verify:operations-center": "node --import tsx scripts/verify-operations-center.mjs",
     "test:centers": "tsx --test tests/refined-centers.test.ts tests/center-models.test.ts",
     "verify:centers": "node --import tsx scripts/verify-refined-centers.mjs",
-    "verify:tax-meeting": "node scripts/verify-tax-meeting.mjs"
+    "verify:tax-meeting": "node scripts/verify-tax-meeting.mjs",
+    "verify:portal": "node scripts/team-portal-example.mjs --setup",
+    "example:portal": "node scripts/team-portal-example.mjs --setup --serve"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

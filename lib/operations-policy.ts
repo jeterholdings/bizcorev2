@@ -14,6 +14,8 @@ export const capabilities = [
 ] as const;
 export type Capability = (typeof capabilities)[number];
 export const commandContracts = {
+ "return.progress": { capability: "tax.compliance.request", supported: true },
+  "portal.action": { capability: "tax.read", supported: true },
   "return.assign": { capability: "tax.assign", supported: true },
   "return.fees": { capability: "tax.fees.write", supported: true },
   "document.prepare": { capability: "tax.documents.write", supported: true },

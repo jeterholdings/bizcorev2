@@ -184,3 +184,5 @@ Apply pending migrations and restart before use. Run `npm run test:centers` for 
 ### Tax meeting completion
 
 The existing tax workspace, finance synchronization, and staging ATD connection are preserved. Submitted intake references can route through the existing Team Portals inbox with source-confirmed receipts. Company activity can discover additional ATD delivery pipelines and tenant email pause controls without adding navigation destinations. Companion source deployment and explicitly verified v2 member grants are required for those operations; the existing legacy connection is retained. See [completion and rollout notes](docs/tax-meeting-completion-2026-12-16.md).
+
+The role-based tax staff workspace is available at `/team`. See [team portal setup, synthetic example and rollout boundaries](docs/team-portal-2026-12-16.md).

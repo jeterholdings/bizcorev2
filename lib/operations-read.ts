@@ -28,6 +28,8 @@ export async function operationsRead(
   resource: string,
   query: URLSearchParams,
 ) {
+  if (resource === "portal")
+    return (await import("./team-portal")).readPortal(u, query);
   const selected = businessId(),
     grants = await allowedCapabilities(u),
     settings = await operationalSettings();
@@ -389,6 +391,14 @@ export async function operationsRead(
         where: { businessId: selected },
       }),
       settings,
+      portalAccounts: await db.teamPortalAccess.findMany({
+        where: { businessId: selected },
+        select: {
+          userId: true,
+          enabled: true,
+          user: { select: { name: true, email: true } },
+        },
+      }),
       actorGrants: await db.atdActorGrant.findMany({
         where: { businessId: selected },
         select: {

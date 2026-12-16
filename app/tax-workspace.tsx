@@ -15,9 +15,14 @@ import {
 export function TaxWorkspace({
   data,
   onSetup,
+  portal = false,
 }: {
-  data: Workspace;
+  data: Pick<
+    Workspace,
+    "activeBusinessId" | "businesses" | "contacts" | "isBusinessOwner"
+  >;
   onSetup: () => void;
+  portal?: boolean;
 }) {
   const [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
@@ -173,15 +178,17 @@ export function TaxWorkspace({
                           >
                             {r.clientName || "Unnamed client"}
                           </button>
-                          <small>
-                            {data.contacts.find(
-                              (c) =>
-                                c.id ===
-                                state.data?.links.find(
-                                  (l) => l.externalId === r.intakeId,
-                                )?.localId,
-                            )?.name ?? "Contact link needs review"}
-                          </small>
+                          {!portal && (
+                            <small>
+                              {data.contacts.find(
+                                (c) =>
+                                  c.id ===
+                                  state.data?.links.find(
+                                    (l) => l.externalId === r.intakeId,
+                                  )?.localId,
+                              )?.name ?? "Contact link needs review"}
+                            </small>
+                          )}
                         </td>
                         <td>{r.taxYear}</td>
                         <td>
@@ -247,11 +254,13 @@ export function TaxWorkspace({
                 <dd>{formatDate(selected.observedAt)}</dd>
               </div>
             </dl>
-            <h3>Client identity</h3>
-            <p>
-              Link an existing business contact after reviewing the source
-              identity. Shared email addresses never trigger automatic merges.
-            </p>
+            {!portal && <h3>Client identity</h3>}
+            {!portal && (
+              <p>
+                Link an existing business contact after reviewing the source
+                identity. Shared email addresses never trigger automatic merges.
+              </p>
+            )}
             {data.isBusinessOwner && (
               <form className="edit-form" onSubmit={link}>
                 <label className="field">
