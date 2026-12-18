@@ -18,7 +18,7 @@
     "test:revisions": "tsx --test tests/revisions.test.ts",
     "integrations:sync": "tsx scripts/sync-integrations.ts",
     "test:businesses": "tsx --test tests/businesses.test.ts",
-    "test:atd": "tsx --test tests/atd.test.ts",
+    "test:atd": "tsx --test tests/atd.test.ts tests/atd-intake.test.ts",
     "vercel-build": "node scripts/vercel-build.mjs",
     "db:bootstrap": "tsx scripts/bootstrap-production.ts",
     "test:planning": "tsx --test tests/planning-marketing.test.ts",
