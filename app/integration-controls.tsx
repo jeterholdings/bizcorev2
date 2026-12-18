@@ -35,8 +35,94 @@ export function IntegrationControls({ data }: { data: Workspace }) {
       {state.data && (
         <>
           <section className="panel padded">
+            <h3>Team portal accounts</h3>
+            <p>
+              Practitioners, tax leads, and aides sign in to BizCore and work at{" "}
+              <a
+                href={`/team?businessId=${encodeURIComponent(data.activeBusinessId)}`}
+              >
+                /team
+              </a>
+              . Each account must use its own verified ATD grant. Existing
+              internal staff retain their management workspace.
+            </p>
+            <form
+              className="edit-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const result = await state.call(
+                  "portal-access",
+                  Object.fromEntries(new FormData(form)),
+                );
+                if (result) form.reset();
+              }}
+            >
+              <label className="field">
+                Staff name
+                <input name="name" required maxLength={100} />
+              </label>
+              <label className="field">
+                Staff email
+                <input name="email" type="email" required />
+              </label>
+              <label className="field">
+                Initial password (new accounts only)
+                <input
+                  name="password"
+                  type="password"
+                  minLength={12}
+                  autoComplete="new-password"
+                />
+              </label>
+              <label className="field">
+                ATD tenant ID
+                <input name="tenantId" required autoComplete="off" />
+              </label>
+              <label className="field">
+                ATD grant business UUID
+                <input name="remoteBusinessId" required autoComplete="off" />
+              </label>
+              <label className="field">
+                Member-scoped ATD token
+                <input
+                  name="token"
+                  type="password"
+                  required
+                  autoComplete="off"
+                />
+              </label>
+              <button disabled={state.busy}>
+                Verify and enable team portal
+              </button>
+            </form>
+            {state.data.portalAccounts?.map((account) => (
+              <p key={account.userId}>
+                {account.user.name} · {account.user.email} ·{" "}
+                {account.enabled ? "Enabled" : "Disabled"}{" "}
+                <button
+                  disabled={state.busy}
+                  onClick={() =>
+                    void state.call("portal-access", {
+                      userId: account.userId,
+                      disable: account.enabled,
+                    })
+                  }
+                >
+                  {account.enabled ? "Disable portal" : "Enable portal"}
+                </button>
+              </p>
+            ))}
+          </section>
+          <section className="panel padded">
             <h3>ATD member connections</h3>
             <p>
+              {state.data.connection
+                ? `Existing ATD connection: ${state.data.connection.state} · protocol ${state.data.connection.protocolVersion}. `
+                : "No ATD connection is configured for this business. "}
+              {state.data.connection?.protocolVersion === 1
+                ? "The legacy connection remains available. V2 actions require verified member grants. Switching to v2 makes finance use mapped-member authorization; configure the required owner and Finance members before switching. "
+                : ""}
               Map each BizCore member to their own active ATD member and scoped
               token. Local capabilities and source permissions both apply.
               Tokens are encrypted and never shown again.

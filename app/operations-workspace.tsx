@@ -40,13 +40,15 @@ export function operationsPages(
 export function OperationsWorkspace({
   data,
   page,
+  onSetup,
 }: {
   data: Workspace;
   page: string;
+  onSetup: () => void;
 }) {
   switch (page) {
     case "Tax Clients":
-      return <TaxWorkspace data={data} />;
+      return <TaxWorkspace data={data} onSetup={onSetup} />;
     case "Tax Finance":
       return <FinanceOperations data={data} />;
     case "Team Portals":

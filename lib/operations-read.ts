@@ -1,3 +1,4 @@
+import { object } from "./finance-contract";
 import { industryProfile } from "./industries";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
@@ -27,6 +28,8 @@ export async function operationsRead(
   resource: string,
   query: URLSearchParams,
 ) {
+  if (resource === "portal")
+    return (await import("./team-portal")).readPortal(u, query);
   const selected = businessId(),
     grants = await allowedCapabilities(u),
     settings = await operationalSettings();
@@ -50,12 +53,38 @@ export async function operationsRead(
               ? "tax.documents.write"
               : "tax.read";
     await requireCapability(u, scope);
-    const target = resource.replace("source-", "");
+    let target = resource.replace("source-", "");
+    const sourceCapabilities =
+      resource === "source-deliveries"
+        ? await operationalRequest(u, "capabilities")
+        : undefined;
+    if (
+      resource === "source-deliveries" &&
+      Array.isArray(sourceCapabilities?.resources) &&
+      sourceCapabilities.resources.includes("communication-history")
+    )
+      target = "communication-history";
+    else if (
+      resource === "source-deliveries" &&
+      query.get("pipeline") &&
+      query.get("pipeline") !== "notifications"
+    )
+      throw new HttpError(
+        501,
+        "This ATD release exposes notification history only",
+      );
     const params = Object.fromEntries(
       [...query.entries()].filter(
         ([k, v]) =>
           v !== "" &&
-          ["returnId", "documentId", "after", "limit", "q"].includes(k),
+          [
+            "returnId",
+            "documentId",
+            "after",
+            "limit",
+            "q",
+            ...(target === "communication-history" ? ["pipeline"] : []),
+          ].includes(k),
       ),
     );
     const result = await operationalRequest(u, target, params);
@@ -88,7 +117,8 @@ export async function operationsRead(
       };
     }
     if (["source-deliveries", "source-members"].includes(resource)) {
-      const caps = await operationalRequest(u, "capabilities");
+      const caps =
+        sourceCapabilities ?? (await operationalRequest(u, "capabilities"));
       const operations = Array.isArray(caps.operations)
         ? caps.operations
             .filter((raw) => {
@@ -119,10 +149,23 @@ export async function operationsRead(
   if (resource === "tax") {
     await requireCapability(u, "tax.read");
     if (!settings.taxPreview)
-      throw new HttpError(
-        409,
-        "Enable tax workspace preview in Integration Controls",
-      );
+      return {
+        setup: {
+          required: true,
+          canManage: currentBusiness().ownerId === u.id,
+        },
+        rows: [],
+        total: 0,
+        page: 0,
+        pageSize: 30,
+        links: [],
+        source: {
+          state: "Setup required",
+          lastSyncedAt: null,
+          tenantId: "",
+          limited: true,
+        },
+      };
     const c = await source();
     const actor = await db.atdActorGrant.findUnique({
       where: { businessId_userId: { businessId: selected, userId: u.id } },
@@ -279,10 +322,34 @@ export async function operationsRead(
   if (resource === "team") {
     await requireCapability(u, "tax.team.manage");
     const c = await source();
+    const actorGrant = await db.atdActorGrant.findUnique({
+      where: { businessId_userId: { businessId: selected, userId: u.id } },
+    });
+    const sourceCaps = actorGrant
+      ? await operationalRequest(u, "capabilities").catch(() => null)
+      : null;
     const snapshot = c.data as unknown as {
       onboarding?: unknown[];
       applications?: unknown[];
     } | null;
+    const inbox = await db.integrationInbox.findMany({
+      where: { businessId: selected, tenantId: c.tenantId },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    const receipts = await db.integrationCommand.findMany({
+      where: {
+        businessId: selected,
+        tenantId: c.tenantId,
+        actorId: u.id,
+        idempotencyKey: {
+          in: inbox.flatMap((item) =>
+            item.sourceCommandId ? [item.sourceCommandId] : [],
+          ),
+        },
+      },
+      select: { id: true, idempotencyKey: true },
+    });
     return {
       members: await db.portalMemberLink.findMany({
         where: { businessId: selected, tenantId: c.tenantId },
@@ -293,23 +360,45 @@ export async function operationsRead(
         orderBy: { createdAt: "desc" },
         take: 100,
       }),
-      inbox: await db.integrationInbox.findMany({
-        where: { businessId: selected, tenantId: c.tenantId },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      }),
+      inbox: inbox.map((item) => ({
+        ...item,
+        localCommandId: receipts.find(
+          (receipt) => receipt.idempotencyKey === item.sourceCommandId,
+        )?.id,
+      })),
       onboarding: snapshot?.onboarding ?? [],
       applications: snapshot?.applications ?? [],
-      rosterAvailable: false,
+      rosterAvailable: !!sourceCaps,
+      liveAssignments:
+        grants.includes("tax.read") &&
+        grants.includes("tax.assign") &&
+        Array.isArray(sourceCaps?.operations) &&
+        sourceCaps.operations.some(
+          (op) =>
+            object(op).operation === "return.assign" &&
+            object(op).supported === true,
+        ),
     };
   }
   if (resource === "access") {
     requireBusinessOwner(u);
     return {
+      connection: await db.atdConnection.findUnique({
+        where: { businessId: selected },
+        select: { state: true, protocolVersion: true },
+      }),
       grants: await db.capabilityGrant.findMany({
         where: { businessId: selected },
       }),
       settings,
+      portalAccounts: await db.teamPortalAccess.findMany({
+        where: { businessId: selected },
+        select: {
+          userId: true,
+          enabled: true,
+          user: { select: { name: true, email: true } },
+        },
+      }),
       actorGrants: await db.atdActorGrant.findMany({
         where: { businessId: selected },
         select: {
@@ -527,6 +616,7 @@ export async function operationsRead(
             _count: true,
           })
         : [],
+      taxPreviewLimit: connection?.protocolVersion === 2 ? 100 : null,
       freshness: connection?.lastSyncedAt ?? null,
       limited: true,
     };

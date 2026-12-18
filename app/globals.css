@@ -3276,3 +3276,324 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
  .mobile-nav-close { display: grid; place-items: center; position: absolute; top: 12px; right: 10px; width: 40px; height: 40px; padding: 0; background: transparent; color: white; border-color: #ffffff30; font-size: 24px; }
  button { min-height: 44px; }
 }
+
+.atd-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 18px 22px; border-top: 1px solid var(--border); }
+.atd-pagination p { margin: 0; font-size: 13px; color: var(--muted); }
+.atd-page-size { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.atd-pagination > .row { flex-wrap: wrap; gap: 12px; }
+@media (max-width: 640px) { .atd-pagination { padding: 16px; } .atd-pagination > .row { width: 100%; justify-content: space-between; } }
+
+.sidebar-workspace-group { margin-block: 6px; }
+.sidebar-group-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; min-height: 44px; cursor: pointer; list-style: none; color: #bfd0d3; border-radius: 7px; font-size: 12px; font-weight: 650; }
+.sidebar-group-title::-webkit-details-marker { display: none; }
+.sidebar-group-title::after { content: "⌄"; font-size: 16px; transition: transform .15s; }
+.sidebar-workspace-group[open] > summary::after { transform: rotate(180deg); }
+.sidebar-group-title:hover, .sidebar-group-title.selected { background: #ffffff0c; color: white; }
+.sidebar-group-title:focus-visible { outline: 3px solid #68b7a9; outline-offset: -3px; }
+
+
+/* Primary functions live in the sidebar; secondary tools stay local. */
+.function-tools {
+  border: 1px solid var(--border, #dfe7e5);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  background: var(--white, #fff);
+  min-width: 0;
+}
+.function-tools summary,
+.profile-menu summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 32px;
+  display: list-item;
+  list-style-position: inside;
+}
+.function-tools[open] > .row {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.function-tools button[aria-current="page"] {
+  border-color: #347561;
+  background: #eaf5ef;
+}
+.profile-menu {
+  color: #bbd2d5;
+  padding: 0 10px;
+  max-height: 35vh;
+  overflow-y: auto;
+}
+.profile-menu summary {
+  font-size: 12px;
+}
+.profile-menu .nav-item {
+  font-size: 11px;
+}
+.function-tools summary:focus-visible,
+.profile-menu summary:focus-visible {
+  outline: 2px solid #65a58d;
+  outline-offset: 4px;
+}
+
+.executive-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.executive-intro > div {
+  min-width: 0;
+}
+.executive-goal,
+.executive-decision {
+  padding: 24px;
+  border-bottom: 1px solid var(--border, #dfe7e5);
+  overflow-wrap: anywhere;
+}
+.executive-goal:last-child,
+.executive-decision:last-child {
+  border-bottom: 0;
+}
+.executive-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.executive-facts dt {
+  color: var(--muted, #61777b);
+  font-size: 12px;
+}
+.executive-facts dd {
+  margin: 5px 0 0;
+}
+.goal-progress progress {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: 10px;
+  accent-color: #087f73;
+  margin: 8px 0 16px;
+}
+.executive-form {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.executive-form label,
+.executive-form .form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.executive-form input,
+.executive-form select,
+.executive-form textarea {
+  width: 100%;
+  min-width: 0;
+}
+.executive-form select[multiple] {
+  min-height: 100px;
+}
+.executive-decision.focused-decision {
+  box-shadow: inset 4px 0 #087f73;
+  background: #edf7f2;
+}
+.executive-decision:focus-visible {
+  outline: 2px solid #087f73;
+  outline-offset: -3px;
+}
+.executive-goal details > .row {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .executive-facts {
+    grid-template-columns: 1fr;
+  }
+  .executive-goal,
+  .executive-decision {
+    padding: 18px;
+  }
+  .executive-form input,
+  .executive-form select,
+  .executive-form textarea {
+    font-size: 16px;
+  }
+  .executive-attention-list .business-line {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+.executive-toolbar label:not(.checkbox-row) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.executive-toolbar .filters {
+  align-items: end;
+}
+.executive-goal .subtle-tag,
+.executive-decision .subtle-tag {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.executive-goal button,
+.executive-decision button,
+.executive-intro button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.executive-toolbar .filters {
+  max-width: 100%;
+  min-width: 0;
+}
+.page-heading > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.executive-toolbar .checkbox-row {
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.executive-toolbar .checkbox-row input {
+  flex: none;
+  width: 16px;
+  min-width: 16px;
+  padding: 0;
+}
+@media (max-width: 600px) {
+  .executive-toolbar .checkbox-row {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}
+.milestone-editor {
+  border: 1px solid #dfe7e5;
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.executive-form label.checkbox-row {
+  flex-direction: row;
+  align-items: center;
+}
+.executive-form .checkbox-row input {
+  width: 16px;
+  min-width: 16px;
+  flex: none;
+  padding: 0;
+}
+.project-milestones {
+  padding-left: 24px;
+}
+.project-milestones li {
+  padding: 7px 0;
+}
+.project-milestones small {
+  display: block;
+  color: var(--muted, #61777b);
+}
+.task-process-checklist {
+  margin: 24px 0;
+  border-top: 1px solid #dfe7e5;
+  padding-top: 20px;
+}
+.task-process-checklist label,
+.task-process-checklist textarea {
+  display: block;
+  width: 100%;
+}
+.task-process-checklist textarea {
+  margin: 8px 0;
+}
+.work-timeline {
+  list-style: none;
+  padding: 20px;
+  margin: 0;
+}
+.work-timeline li {
+  border-left: 2px solid #91b9a7;
+  padding: 0 0 16px 16px;
+}
+.work-timeline button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.work-timeline small {
+  flex-basis: 100%;
+}
+@media (max-width: 600px) {
+  .task-process-checklist textarea {
+    font-size: 16px;
+  }
+}
+
+/* Shared function workspaces keep supporting views within the selected function. */
+.function-panel { padding: 24px; }
+.function-panel .toolbar { padding: 0 0 20px; }
+.function-panel .toolbar label { display: grid; gap: 8px; }
+.function-panel .workflow-step { padding: 20px 0; border-top: 1px solid var(--line, #dce5e6); }
+.function-panel dl { display: grid; gap: 12px; }
+.function-panel dt { color: var(--muted, #657b85); font-size: 12px; }
+.function-panel dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.function-panel p { overflow-wrap: anywhere; }
+.function-panel > label { display: block; margin: 12px 0; }
+.function-panel .checkbox-row { display: flex; gap: 10px; align-items: center; }
+.function-panel .checkbox-row input { width: auto; }
+@media (max-width: 600px) { .function-panel { padding: 20px; } }
+
+.crm-workspace { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.crm-workspace > .panel { min-width: 0; }
+/* Keep offscreen accessible table labels inside their scrolling container. */
+.table-wrap { position: relative; }
+
+.portal-shell {
+  max-width: 1400px;
+  margin: auto;
+  padding: 24px;
+}
+.portal-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0;
+}
+.portal-sections button[aria-current="page"] {
+  background: var(--accent, #3159cc);
+  color: white;
+}
+.portal-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.portal-metrics article {
+  padding: 20px;
+}
+.portal-metrics strong {
+  display: block;
+  font-size: 1.6rem;
+}
+.portal-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .portal-shell {
+    padding: 12px;
+  }
+}

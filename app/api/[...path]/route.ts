@@ -1,3 +1,5 @@
+import { portalRestriction, portalContext } from "@/lib/team-portal";
+import { initialWorkspaceConfig } from "@/lib/workspace-capabilities";
 import {
   operationsRead,
   operationsMutation,
@@ -179,6 +181,10 @@ async function handle(
       return NextResponse.json(
         await db.business.create({
           data: {
+            workspaceConfig: initialWorkspaceConfig({
+              teamSize: String(body.teamSize || "Unspecified"),
+              operatingModel: String(body.operatingModel || "Unspecified"),
+            }) as import("@prisma/client").Prisma.InputJsonValue,
             ownerId: user.id,
             name: body.name.trim(),
             industry: body.industry.trim(),
@@ -197,6 +203,23 @@ async function handle(
         req.nextUrl.searchParams.get("businessId") ??
         undefined,
       async (actor) => {
+        await portalRestriction(actor, action, req.method);
+        if (action === "portal-context" && req.method === "GET")
+          return NextResponse.json(await portalContext(actor), {
+            headers: { "Cache-Control": "private, no-store" },
+          });
+        if (
+          action === "workspace" &&
+          req.method === "GET" &&
+          (await portalContext(actor)).portalOnly
+        )
+          return NextResponse.json(
+            {
+              portalOnly: true,
+              activeBusinessId: (await portalContext(actor)).businessId,
+            },
+            { headers: { "Cache-Control": "private, no-store" } },
+          );
         if (path[0] === "operations" && path.length === 2) {
           const result =
             req.method === "GET"

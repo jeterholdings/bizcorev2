@@ -18,6 +18,7 @@ import { industryProfile } from "@/lib/industries";
 import { SidePanel } from "./side-panel";
 
 type Props = {
+  initialContactId?: string;
   data: Workspace;
   mode: "leads" | "clients";
   busy: boolean;
@@ -44,12 +45,13 @@ export function CrmWorkspace({
   edit,
   communicate,
   startService,
+  initialContactId,
 }: Props) {
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [mine, setMine] = useState(false);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialContactId ?? "");
   const [conversion, setConversion] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const business = data.businesses.find((b) => b.id === data.activeBusinessId);

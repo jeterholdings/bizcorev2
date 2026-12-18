@@ -1,3 +1,4 @@
+import { canAction } from "./config";
 import { assertCaseBusiness, businessId } from "./business-context";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -9,6 +10,11 @@ import type { User } from "@prisma/client";
 const root = path.join(process.cwd(), ".local", "uploads");
 const MAX = 3 * 1024 * 1024;
 export async function uploadEvidence(req: Request, u: User) {
+  if (!canAction(u, "Operations", "edit"))
+    throw new HttpError(
+      403,
+      "Your Operations permissions do not allow evidence uploads",
+    );
   if (!req.headers.get("content-type")?.includes("multipart/form-data"))
     throw new HttpError(415, "Multipart form required");
   const reader = req.body?.getReader();

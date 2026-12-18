@@ -277,6 +277,19 @@ test("Operational platform: scoped projections, finance, delegation, dashboard p
             ),
           status(403),
         );
+        const staffSetup = (await read("tax", ops)) as {
+          setup: { required: boolean; canManage: boolean };
+          rows: unknown[];
+        };
+        assert.deepEqual(staffSetup.setup, {
+          required: true,
+          canManage: false,
+        });
+        assert.deepEqual(staffSetup.rows, []);
+        const ownerSetup = (await read("tax")) as {
+          setup: { required: boolean; canManage: boolean };
+        };
+        assert.deepEqual(ownerSetup.setup, { required: true, canManage: true });
         await mutate("settings", {
           version: 0,
           taxPreview: true,
@@ -723,6 +736,12 @@ test("Operational platform: scoped projections, finance, delegation, dashboard p
           b = await receiveLifeIntake(req(event));
         assert.equal(a.id, b.id);
         assert.equal(a.status, "Pending review");
+        const concurrent = await Promise.all(
+          Array.from({ length: 6 }, () =>
+            receiveLifeIntake(req({ ...event, eventId: "concurrent-event" })),
+          ),
+        );
+        assert.equal(new Set(concurrent.map((item) => item.id)).size, 1);
         await assert.rejects(
           () => receiveLifeIntake(req({ ...event, intakeId: "different" })),
           status(409),

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { businessId, currentBusiness } from "./business-context";
-import { serviceAccess, financeAccess, manages } from "./config";
+import { serviceAccess, financeAccess, manages, canAction } from "./config";
 import { HttpError } from "./errors";
 import { atdStatus } from "./atd-connection";
 import { capabilities, type Capability } from "./operations-policy";
@@ -11,17 +11,34 @@ export const hash = (value: unknown) =>
 export const json = (v: unknown) => v as Prisma.InputJsonValue;
 export async function allowedCapabilities(user: User): Promise<Capability[]> {
   if (currentBusiness().ownerId === user.id) return [...capabilities];
+  const portal = await db.teamPortalAccess.findUnique({
+    where: { businessId_userId: { businessId: businessId(), userId: user.id } },
+  });
+  if (portal && !portal.enabled) return [];
   const grant = await db.capabilityGrant.findUnique({
     where: { businessId_userId: { businessId: businessId(), userId: user.id } },
   });
   return capabilities.filter(
     (c) =>
       grant?.capabilities.includes(c) &&
-      (c.startsWith("communications.")
-        ? manages(user)
-        : c === "tax.finance.confirm"
-          ? financeAccess(user)
-          : serviceAccess(user)),
+      canAction(
+        user,
+        c === "tax.finance.confirm" ? "Finance" : "Operations",
+        c === "tax.finance.confirm"
+          ? "approve"
+          : c.endsWith(".read") || c === "tax.read"
+            ? "view"
+            : c.endsWith(".manage")
+              ? "administer"
+              : "edit",
+      ) &&
+      (portal?.enabled
+        ? !c.startsWith("communications.")
+        : c.startsWith("communications.")
+          ? manages(user)
+          : c === "tax.finance.confirm"
+            ? financeAccess(user)
+            : serviceAccess(user)),
   );
 }
 export async function requireCapability(u: User, capability: Capability) {

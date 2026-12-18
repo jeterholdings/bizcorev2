@@ -256,6 +256,42 @@ export function ReturnOperations({
           >
             {tab === "Workflow" && (
               <>
+                {can("return.progress") &&
+                  ["NEW_INTAKE", "IN_PREP", "REVIEW"].includes(d.status) && (
+                    <form
+                      className="edit-form"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const f = new FormData(e.currentTarget);
+                        void command("return.progress", {
+                          status: f.get("status"),
+                          comment: f.get("comment"),
+                        });
+                      }}
+                    >
+                      <h3>Return progress</h3>
+                      <label className="field">
+                        Next status
+                        <select name="status" defaultValue={d.status}>
+                          {[
+                            "NEW_INTAKE",
+                            "IN_PREP",
+                            "REVIEW",
+                            "NOT_PROCEEDING",
+                          ].map((status) => (
+                            <option key={status}>{status}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        Progress note
+                        <textarea name="comment" required maxLength={2000} />
+                      </label>
+                      <button disabled={state.busy}>
+                        Update return progress
+                      </button>
+                    </form>
+                  )}
                 <h3>Assignment</h3>
                 {can("return.assign") ? (
                   <form

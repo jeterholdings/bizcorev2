@@ -8,9 +8,10 @@ const url = process.env.ATD_TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.includes("test"))
   throw new Error("Requires isolated ATD test database");
 const sourceDb = new Pool({ connectionString: url });
-const localUrl=process.env.DATABASE_URL;
-if(!localUrl||!new URL(localUrl).pathname.includes("test"))throw new Error("Requires isolated BizCore test database");
-const localDb=new Pool({connectionString:localUrl});
+const localUrl = process.env.DATABASE_URL;
+if (!localUrl || !new URL(localUrl).pathname.includes("test"))
+  throw new Error("Requires isolated BizCore test database");
+const localDb = new Pool({ connectionString: localUrl });
 let cookie = "",
   businessId = "";
 async function api(path: string, body?: unknown) {
@@ -127,9 +128,23 @@ test("Connected BizCore and real ATD bridge", async (t) => {
           [id],
         );
         assert.equal(count.rows[0].n, 1);
-      await localDb.query(`UPDATE "IntegrationCommand" SET status='Needs review' WHERE id=$1 AND "businessId"=$2`,[first.id,businessId]);
-      const reconciled=await ok("operations/reconcile-remote",{id:first.id});assert.equal(reconciled.status,"Confirmed");
-      assert.equal((await sourceDb.query(`SELECT COUNT(*)::int AS n FROM "BizCoreCommand" WHERE "commandId"=$1`,[id])).rows[0].n,1);
+        await localDb.query(
+          `UPDATE "IntegrationCommand" SET status='Needs review' WHERE id=$1 AND "businessId"=$2`,
+          [first.id, businessId],
+        );
+        const reconciled = await ok("operations/reconcile-remote", {
+          id: first.id,
+        });
+        assert.equal(reconciled.status, "Confirmed");
+        assert.equal(
+          (
+            await sourceDb.query(
+              `SELECT COUNT(*)::int AS n FROM "BizCoreCommand" WHERE "commandId"=$1`,
+              [id],
+            )
+          ).rows[0].n,
+          1,
+        );
       },
     );
     await t.test(
@@ -270,6 +285,137 @@ test("Connected BizCore and real ATD bridge", async (t) => {
           (await api("operations/return?returnId=other-tenant-return")).status,
           404,
         );
+      },
+    );
+    await t.test(
+      "company communication history includes each source pipeline and tenant-scoped provider evidence",
+      async () => {
+        const attempt = randomUUID(),
+          foreign = randomUUID(),
+          provider = `test-provider-${randomUUID()}`;
+        await sourceDb.query(
+          `INSERT INTO "EmailDeliveryAttempt" (id,"deliveryKey","tenantId","recipientHash",source,status,"providerId","updatedAt") VALUES ($1,$1,$2,'synthetic','notification','SENT',$3,NOW()),($4,$4,'other-tenant','synthetic','notification','SENT','other-provider',NOW())`,
+          [attempt, mapping.tenantId, provider, foreign],
+        );
+        await sourceDb.query(
+          `INSERT INTO "EmailSentMessage" ("attemptId","tenantId","recipientEmail",template) VALUES ($1,$2,'fixture@example.test','fixture-template')`,
+          [attempt, mapping.tenantId],
+        );
+        await sourceDb.query(
+          `INSERT INTO "EmailDeliveryEvent" (id,"providerId","attemptId",type,"occurredAt") VALUES ($1,$2,$3,'email.delivered',NOW())`,
+          [randomUUID(), provider, attempt],
+        );
+        for (const pipeline of [
+          "notifications",
+          "invitations",
+          "marketing",
+          "onboarding",
+          "provider",
+        ]) {
+          const result = await ok(
+            `operations/source-deliveries?pipeline=${pipeline}`,
+          );
+          assert.equal(result.pipeline, pipeline);
+          assert.ok(Array.isArray(result.rows));
+          if (pipeline === "provider") {
+            const row = result.rows.find(
+              (r: { id: string }) => r.id === attempt,
+            );
+            assert.equal(row.recipient, "fixture@example.test");
+            assert.equal(row.events[0].type, "email.delivered");
+            assert.ok(
+              !result.rows.some((r: { id: string }) => r.id === foreign),
+            );
+          }
+        }
+      },
+    );
+    await t.test(
+      "company pause and resume persist through the real source safety control",
+      async () => {
+        for (const paused of [true, false]) {
+          const receipt = await ok("operations/remote-command", {
+            operation: "communication.pause",
+            targetId: mapping.tenantId,
+            commandId: randomUUID(),
+            input: { paused },
+          });
+          assert.equal(receipt.status, "Confirmed");
+          const source = await sourceDb.query(
+            `SELECT "pausedAt" FROM "EmailDeliveryControl" WHERE scope=$1`,
+            [`tenant:${mapping.tenantId}`],
+          );
+          assert.equal(!!source.rows[0].pausedAt, paused);
+        }
+      },
+    );
+    await t.test(
+      "submitted intake assignment is source-confirmed, deduplicated, and preserves one intake",
+      async () => {
+        await sourceDb.query(
+          `INSERT INTO "User" (id,name,email,"updatedAt") VALUES ('test-user-doctor','Assigned Professional','doctor@example.test',NOW()) ON CONFLICT DO NOTHING`,
+        );
+        await sourceDb.query(
+          `INSERT INTO "Membership" (id,"tenantId","userId",role,"updatedAt") VALUES ('test-member-doctor',$1,'test-user-doctor','TAX_DOCTOR',NOW()) ON CONFLICT DO NOTHING`,
+          [mapping.tenantId],
+        );
+        await ok("operations/portal-member", {
+          externalMemberId: "test-member-doctor",
+          name: "Assigned Professional",
+          active: true,
+          teamId: "",
+          leaderMemberId: "",
+          version: 0,
+        });
+        await localDb.query(
+          `INSERT INTO "IntegrationInbox" (id,"businessId","tenantId","eventId","payloadHash","intakeId") VALUES ('test-routing-inbox',$1,$2,'test-routing-event','fixture','test-intake')`,
+          [businessId, mapping.tenantId],
+        );
+        const commandId = randomUUID();
+        const body = {
+          id: "test-routing-inbox",
+          version: 1,
+          returnId: "test-return-2026",
+          memberId: "test-member-doctor",
+          commandId,
+        };
+        const receipt = await ok("operations/route-intake", body);
+        assert.equal(receipt.status, "Confirmed");
+        assert.equal(
+          (await ok("operations/route-intake", body)).id,
+          receipt.id,
+        );
+        const source = await sourceDb.query(
+          `SELECT "assignedDoctorMembershipId" FROM "TaxIntake" WHERE id='test-intake'`,
+        );
+        assert.equal(
+          source.rows[0].assignedDoctorMembershipId,
+          "test-member-doctor",
+        );
+        const inbox = await localDb.query(
+          `SELECT status,"sourceCommandId" FROM "IntegrationInbox" WHERE id='test-routing-inbox'`,
+        );
+        assert.equal(inbox.rows[0].status, "Assigned");
+        assert.equal(inbox.rows[0].sourceCommandId, commandId);
+        const count = await sourceDb.query(
+          `SELECT count(*)::int AS count FROM "TaxIntake" WHERE id='test-intake'`,
+        );
+        assert.equal(count.rows[0].count, 1);
+        await localDb.query(
+          `UPDATE "IntegrationInbox" SET status='Needs review' WHERE id='test-routing-inbox'`,
+        );
+        await localDb.query(
+          `UPDATE "IntegrationCommand" SET status='Needs review' WHERE id=$1`,
+          [receipt.id],
+        );
+        assert.equal(
+          (await ok("operations/reconcile-remote", { id: receipt.id })).status,
+          "Confirmed",
+        );
+        const reconciled = await localDb.query(
+          `SELECT status FROM "IntegrationInbox" WHERE id='test-routing-inbox'`,
+        );
+        assert.equal(reconciled.rows[0].status, "Assigned");
       },
     );
     await t.test(

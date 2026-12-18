@@ -1,3 +1,4 @@
+import { moduleEnabled } from "./workspace-capabilities";
 import { mutateLead } from "./leads";
 import {
   businessId,
@@ -10,6 +11,7 @@ import { db } from "./db";
 import { HttpError } from "./errors";
 import {
   canCenter,
+  scopeAllows,
   crmAccess,
   serviceAccess,
   financeAccess,
@@ -74,7 +76,9 @@ const validBusiness = async (v: unknown) => {
   return b!;
 };
 export const mayCase = (u: User, c: { ownerId: string }) =>
-  serviceAccess(u) && (manages(u) || u.id === c.ownerId);
+  serviceAccess(u) &&
+  scopeAllows(u, "Operations", c) &&
+  (manages(u) || u.id === c.ownerId);
 export async function revisionSnapshot(u: User) {
   const selected = businessId();
   const [
@@ -151,10 +155,18 @@ export async function revisionSnapshot(u: User) {
     }),
   ]);
   return {
-    contacts: contacts.map((c) => (serviceAccess(u) ? c : { ...c, notes: "" })),
+    contacts: contacts
+      .filter((c) =>
+        scopeAllows(
+          u,
+          u.center === "Marketing" ? "Marketing" : "Operations",
+          c,
+        ),
+      )
+      .map((c) => (serviceAccess(u) ? c : { ...c, notes: "" })),
     workflowTemplates: templates,
-    serviceCases: cases,
-    invoices,
+    serviceCases: cases.filter((c) => scopeAllows(u, "Operations", c)),
+    invoices: scopeAllows(u, "Finance", {}) ? invoices : [],
     outbox: outbox
       .filter((e) =>
         e.topic.startsWith("service.")
@@ -646,25 +658,32 @@ export async function revisionMutation(
     );
     return {};
   }
-  if (action === "attendance") {
-    if (b.stop) {
-      const changed = await db.attendance.updateMany({
-        where: { id: str(b.id, "Clock entry"), userId: u.id, endedAt: null },
-        data: { endedAt: new Date(), note: optional(b.note) },
+  if (action === "attendance")
+    return db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId() + ":workspace"}))::text`;
+      const workspace = await tx.business.findUniqueOrThrow({
+        where: { id: businessId() },
       });
-      if (!changed.count) fail(409, "You are not clocked in on this entry");
-      return {};
-    }
-    if (
-      await db.attendance.findFirst({
-        where: { userId: u.id, businessId: businessId(), endedAt: null },
-      })
-    )
-      fail(409, "You are already clocked in");
-    return db.attendance.create({
-      data: { userId: u.id, businessId: businessId() },
+      if (!moduleEnabled(workspace.workspaceConfig, "Attendance Tracking"))
+        fail(409, "Clocked attendance is disabled");
+      if (b.stop) {
+        const changed = await tx.attendance.updateMany({
+          where: { id: str(b.id, "Clock entry"), userId: u.id, endedAt: null },
+          data: { endedAt: new Date(), note: optional(b.note) },
+        });
+        if (!changed.count) fail(409, "You are not clocked in on this entry");
+        return {};
+      }
+      if (
+        await tx.attendance.findFirst({
+          where: { userId: u.id, businessId: businessId(), endedAt: null },
+        })
+      )
+        fail(409, "You are already clocked in");
+      return tx.attendance.create({
+        data: { userId: u.id, businessId: businessId() },
+      });
     });
-  }
   if (action === "weekly-reports") {
     allow(isExecutive(u) || u.role === "OPERATIONS_MANAGER");
     const start = when(b.weekStart),
