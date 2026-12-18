@@ -114,7 +114,11 @@ export function validateAtdSnapshot(
         updatedAt: timestamp(r.updatedAt),
         returns: rows(r.returnProfiles, 200).map((raw) => {
           const p = obj(raw);
-          const year = count(p.taxYear);
+          const year = count(
+            typeof p.taxYear === "string" && /^\d{4}$/.test(p.taxYear)
+              ? Number(p.taxYear)
+              : p.taxYear,
+          );
           if (year < 1900 || year > 2200)
             return unavailable("ATD returned an invalid tax year");
           return {
@@ -128,7 +132,7 @@ export function validateAtdSnapshot(
     }),
   };
 }
-function origin() {
+export function origin() {
   const value = process.env.TAXCORE_ORIGIN ?? "https://www.americastaxdr.com";
   let url: URL;
   try {
@@ -150,7 +154,7 @@ function origin() {
     throw new HttpError(503, "ATD origin must be the approved ATD site");
   return url.origin;
 }
-function pins(tenantId?: string, remoteBusinessId?: string) {
+export function pins(tenantId?: string, remoteBusinessId?: string) {
   if (
     process.env.ATD_BUSINESS_ID &&
     businessId() !== process.env.ATD_BUSINESS_ID
@@ -213,7 +217,7 @@ function aad(c: {
     JSON.stringify([c.businessId, c.tenantId, c.remoteBusinessId, c.origin]),
   );
 }
-async function seal(token: string, c: Parameters<typeof aad>[0]) {
+export async function seal(token: string, c: Parameters<typeof aad>[0]) {
   const iv = randomBytes(12),
     cipher = createCipheriv("aes-256-gcm", await key(), iv);
   cipher.setAAD(aad(c));
@@ -225,7 +229,12 @@ async function seal(token: string, c: Parameters<typeof aad>[0]) {
     .map((x) => x.toString("base64url"))
     .join(".");
 }
-async function unseal(c: AtdConnection) {
+export async function unseal(
+  c: Pick<
+    AtdConnection,
+    "businessId" | "tenantId" | "remoteBusinessId" | "origin" | "sealedToken"
+  >,
+) {
   try {
     const [iv, tag, data] = c.sealedToken
       .split(".")
@@ -243,7 +252,7 @@ async function unseal(c: AtdConnection) {
     );
   }
 }
-async function jsonLimited(response: Response) {
+export async function jsonLimited(response: Response) {
   const reader = response.body?.getReader();
   if (!reader) return unavailable("ATD returned an empty response");
   let total = 0;
@@ -413,6 +422,7 @@ export async function atdConnect(u: User, b: Record<string, unknown>) {
     throw new HttpError(502, "ATD did not provide an initial snapshot");
   const data = {
     ...mapping,
+    protocolVersion: 1,
     sealedToken: await seal(token, mapping),
     data: result.data as unknown as Prisma.InputJsonValue,
     etag: result.etag,
@@ -441,6 +451,11 @@ export async function atdRefresh(u: User) {
     throw new HttpError(409, "ATD origin changed. Reconnect before refreshing");
   if (c.lastCheckedAt && Date.now() - c.lastCheckedAt.getTime() < 15000)
     return atdStatus(u);
+  if (c.protocolVersion === 2) {
+    const { operationalRequest } = await import("./atd-operational");
+    await operationalRequest(u, "capabilities");
+    return atdStatus(u);
+  }
   const started = new Date();
   const lock = await db.atdConnection.updateMany({
     where: {
@@ -509,7 +524,10 @@ export async function atdRefresh(u: User) {
 }
 export async function atdDisconnect(u: User) {
   requireBusinessOwner(u);
-  await db.atdConnection.deleteMany({ where: { businessId: businessId() } });
+  await db.$transaction(async (tx) => {
+    await tx.atdActorGrant.deleteMany({ where: { businessId: businessId() } });
+    await tx.atdConnection.deleteMany({ where: { businessId: businessId() } });
+  });
   await audit(u, "ATD connection disconnected");
   return atdStatus(u);
 }
@@ -540,4 +558,130 @@ export async function atdJob(request: Request) {
       lastCheckedAt: status.connection?.lastCheckedAt,
     };
   });
+}
+
+/** Narrow server-only transport for the existing finance contract. Never accepts a URL from a caller. */
+export async function atdFinanceRequest(
+  method: "GET" | "POST",
+  body?: unknown,
+  after?: string,
+  expected?: { tenantId: string; revision: number },
+  actor?: User,
+  commandId?: string,
+) {
+  const c = await db.atdConnection.findUnique({
+    where: { businessId: businessId() },
+  });
+  if (!c) throw new HttpError(409, "Connect ATD in Settings first");
+  if (
+    expected &&
+    (c.tenantId !== expected.tenantId || c.revision !== expected.revision)
+  )
+    throw new HttpError(
+      409,
+      "Connection changed before dispatch; no request was sent",
+    );
+  pins(c.tenantId, c.remoteBusinessId);
+  if (c.origin !== origin() || c.state === "Access denied")
+    throw new HttpError(
+      403,
+      "Reconnect the verified ATD source before continuing",
+    );
+  if (c.protocolVersion === 2) {
+    if (!actor)
+      throw new HttpError(403, "A mapped requesting member is required");
+    const { operationalRequest } = await import("./atd-operational");
+    if (method === "GET")
+      return {
+        result: await operationalRequest(
+          actor,
+          "finance",
+          after ? { after } : {},
+          undefined,
+          c,
+        ),
+        connection: c,
+      };
+    const payload = body as Record<string, unknown>,
+      type = String(payload.type),
+      payment = payload.payment as Record<string, unknown> | undefined;
+    const targetId = String(
+      payload.returnId ?? payload.payoutId ?? payment?.entryId ?? "",
+    );
+    const input = { ...payload };
+    delete input.type;
+    delete input.returnId;
+    delete input.payoutId;
+    const receipt = await operationalRequest(
+      actor,
+      "command",
+      {},
+      { commandId, operation: type, targetId, input },
+      c,
+    );
+    if (receipt.state !== "COMPLETED")
+      throw new HttpError(
+        409,
+        `Source ${String(receipt.state)}; inspect the receipt before another payment intent`,
+      );
+    return { result: { ok: true, id: receipt.commandId }, connection: c };
+  }
+  const url = new URL("/api/integrations/bizcore", c.origin);
+  url.searchParams.set("resource", "finance");
+  if (after) url.searchParams.set("after", after);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${await unseal(c)}`,
+        "x-bizcore-business": c.remoteBusinessId,
+      },
+      ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new HttpError(
+      502,
+      "ATD did not confirm the request. Review the source before retrying a payment confirmation",
+    );
+  }
+  if (!response.ok) {
+    if (response.status === 401)
+      await db.atdConnection.updateMany({
+        where: { businessId: c.businessId, revision: c.revision },
+        data: {
+          state: "Access denied",
+          data: (await import("@prisma/client")).Prisma.DbNull,
+          etag: "",
+          lastError: "ATD grant denied access",
+        },
+      });
+    // Finance-only 403 may mean a missing optional scope, rather than a revoked summary grant.
+    throw new HttpError(
+      [401, 403, 409, 422].includes(response.status) ? response.status : 502,
+      response.status === 403
+        ? "This ATD grant does not allow finance access"
+        : response.status === 409
+          ? "ATD rejected the confirmation. Reconcile its current state before retrying"
+          : "ATD finance request was not confirmed",
+    );
+  }
+  const result = await jsonLimited(response);
+  const current = await db.atdConnection.findUnique({
+    where: { businessId: c.businessId },
+  });
+  if (
+    !current ||
+    current.revision !== c.revision ||
+    current.tenantId !== c.tenantId
+  )
+    throw new HttpError(
+      409,
+      "Connection changed during the request; reconcile the source result",
+    );
+  return { result, connection: c };
 }

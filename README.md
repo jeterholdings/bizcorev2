@@ -43,7 +43,7 @@ The names are local testing identities. Seeded businesses come from the prototyp
 
 - **Identity and access:** scrypt password hashes, opaque server sessions with hashed tokens, HttpOnly / SameSite cookies, 24-hour expiry, login throttling, disabled-account enforcement, session revocation after account changes, and server-side authorization on every request.
 - **Executive:** visibility into all centers, team creation and role management, task assignment and acceptance, business directory management, approvals, strategy, finance records, project records, and reports. The executive overview aggregates tasks across all centers.
-- **Operations:** coordinates work across Operations, Technology, and Marketing; cannot access HR or executive records. Includes business operations, service delivery, SOPs, meetings, training, and risk registers.
+- **Operations:** coordinates work across Operations, Technology, and Marketing; cannot access HR or executive records. Includes Work & delivery, Processes, and Issues & risks. Calendar owns meetings; training remains deferred. Authorized legacy project records remain accessible through Operations.
 - **Technology:** product portfolio, sprints, releases, bugs/incidents, documentation, and infrastructure registers, plus team assignments and workload.
 - **Marketing:** brands, campaigns, content, advertising, partners, creative asset links, and measured analytics records.
 - **HR:** team directory and individual-contributor provisioning, recruitment records, workforce schedules/leave/attendance, compensation and payroll calculations, performance reviews, and policies. HR records identify the employee separately from the accountable HR owner. Gross pay is calculated from rate × hours. Leadership role changes require the executive.
@@ -133,7 +133,23 @@ The business owner can connect ATD in **Settings** and open **Executive → ATD 
 
 The [deployment guide](docs/deployment.md) describes the separate `staging` and `main` Vercel deployments, isolated PostgreSQL databases, staging test users, production bootstrap, CI checks, and promotion process. Local secrets and deployment credentials remain excluded from Git.
 
-## Marketing and planning
+## Lead pipeline and client management
+
+The first implementation increment from the [December 11 pathway](docs/bizcore-implementation-pathway-2026-12-13.md) separates **Leads** and **Clients** in Executive, Operations, and Marketing. Leads include stage, owner, source, follow-up timing, search, and an assigned-to-me filter. Open a relationship to update its pipeline, record communication, or edit the profile. Lost leads require an outcome reason and can be reopened.
+
+Operations and executives can **Convert to client**, select a service workflow and owner, and create the client handoff in one transaction. Repeated conversion does not create another case; stale edits are rejected. Existing clients can be added directly by service operations staff. Marketing can qualify leads and view permitted client information but cannot convert leads or open service cases. Converted pipeline history is retained; archive the profile to close that relationship.
+
+Run `npm run db:migrate` and restart the application after upgrading. The additive migration retains current contacts and backfills New/Lost pipeline entries only for existing Lead/Closed contacts. Business setup stores stable tax/general industry keys while retaining the original industry label. `npm run test:leads` covers isolation, concurrent conversion, rollback, and migration backfill. Detailed tax return actions remain dependent on source APIs; the connected finance implementation is described below.
+
+## Connected operational platform
+
+The remaining BizCore phases are available through **Tax Clients**, **Tax Finance**, **Team Portals**, **Company Communications**, **Management Overview**, and owner-only **Integration Controls**. See [activation, behavior, and integration boundaries](docs/operational-platform.md). Tax preview and finance processing default off; enable them for the selected business after configuring the source grant and access.
+
+The finance adapter uses ATD main’s existing paginated accepted-return feed and exact confirmation payloads. It preserves invoice history, separates deposit/reconciliation/payout/referral records, and does not automatically retry ambiguous financial outcomes. No transfers are initiated. Portal mappings and handoffs remain local pending source support. Detailed tax edits, compliance/signature/transmission actions, source invitations, and remote transactional email require [new ATD contracts](docs/atd-source-contract-requirements.md); those actions are explicitly unavailable.
+
+Run `npm run test:operations` and `npm run test:operations-ui` for focused verification. Both also run under `npm test`. No live provider or production scheduler is configured by these changes.
+
+## Marketing and planning workflows
 
 - **Marketing → Content Calendar** opens a Sunday-to-Saturday week, with a month view for longer planning. Draft more than one post per day, select multiple platforms, assign a content pillar, and save captions, hashtags, creative and design links, CTA, and expiry. Connect posts to a campaign or date-range plan. Submit the plan or an individual script or creative to an executive or Operations reviewer. For finished creative, the reviewer confirms the CTA and lead-magnet link before approving. Record social scheduling and publication after they happen in the external tool.
 - **Marketing → Campaign Studio / Influencer Marketing** opens related posts, brand assets, creator terms, deliverables, and recorded payments in the same side panel. Use the approval flow for creator rates.
@@ -142,3 +158,31 @@ The [deployment guide](docs/deployment.md) describes the separate `staging` and 
 - **Calendar Planning** creates recurring dates with preparation deadlines and imports selected dates from an iCalendar export. Events appear in Work Calendar, Planning Horizon, and the Marketing calendar. The workspace job creates an in-app Thursday reminder for people with open assignments due that week.
 
 Run `npm run test:planning` with the app and the isolated test database running for the planning and Marketing acceptance flow. Set `BIZCORE_EMAIL_TEST_URL=http://127.0.0.1:3907/emails` on the local staging-mode application and the test process to exercise scheduled sending and unsubscribe against the test's loopback receiver.
+
+## Connected ATD v2 workspace
+
+The [connected verification report](docs/connected-atd-verification-2026-12-13.md) describes the operational extension to the legacy boundaries above. Verified per-member grants enable live return details and source actions, staff visibility, notification controls, and v2 finance transport. Source permissions and workflow rules remain authoritative. Run `npm run test:connected` against two isolated local apps; `npm run test:video` records the browser demonstration. ATD PR #135 and reviewed migrations are required before production activation.
+
+### Executive center refinement — December 15, 2026
+
+Executive Goals & priorities combines business strategy, targets, and accountability records with measurable outcomes and links to delivery work. Decisions combines approvals, escalations, and recorded outcomes; Home and Inbox open their original records. Assigned goal owners can report progress through My work without receiving Executive access.
+
+Apply pending migrations with `npm run db:migrate` and restart the app before using this version. See [Executive implementation and verification](docs/executive-center-2026-12-15.md). Run `npm run test:executive` against a migrated test database, and `npm run verify:executive` with the local app running for desktop/mobile presentation checks.
+
+### Operations center refinement
+
+Operations has three daily functions: **Work & delivery**, **Processes**, and **Issues & risks**. Projects use milestones with prerequisites and existing assignments. Published processes launch shared assignments with saved instructions, revision, and ordered evidence checklists. Issues link to affected work and executive decisions without duplicating or closing their sources.
+
+Apply pending migrations with `npm run db:migrate` and restart the app. Run `npm run test:operations-center` against a migrated test database and `npm run verify:operations-center` with the app running at `http://127.0.0.1:3103`. See [Operations implementation](docs/operations-center-2026-12-15.md).
+
+### Remaining centers and workspace controls
+
+Marketing, Finance, People / HR, and Technology now have their agreed function workspaces. Owner settings configure optional capabilities and narrower member action/scope permissions. People profiles can exist without logins; hiring preserves its candidate source. Finance separates earned/incurred amounts, outstanding balances, and cash movements.
+
+Apply pending migrations and restart before use. Run `npm run test:centers` for the new server/model checks and `npm run verify:centers` for five-role desktop/mobile presentation checks. See [implementation details and operational boundaries](docs/remaining-centers-2026-12-16.md).
+
+### Tax meeting completion
+
+The existing tax workspace, finance synchronization, and staging ATD connection are preserved. Submitted intake references can route through the existing Team Portals inbox with source-confirmed receipts. Company activity can discover additional ATD delivery pipelines and tenant email pause controls without adding navigation destinations. Companion source deployment and explicitly verified v2 member grants are required for those operations; the existing legacy connection is retained. See [completion and rollout notes](docs/tax-meeting-completion-2026-12-16.md).
+
+The role-based tax staff workspace is available at `/team`. See [team portal setup, synthetic example and rollout boundaries](docs/team-portal-2026-12-16.md).

@@ -1,3 +1,12 @@
+import { portalRestriction, portalContext } from "@/lib/team-portal";
+import { initialWorkspaceConfig } from "@/lib/workspace-capabilities";
+import {
+  operationsRead,
+  operationsMutation,
+  receiveLifeIntake,
+  operationsJob,
+} from "@/lib/operations";
+import { industryKey } from "@/lib/industries";
 import { db } from "@/lib/db";
 import { withBusiness, accessibleBusinesses } from "@/lib/business-context";
 import { NextRequest, NextResponse } from "next/server";
@@ -87,6 +96,14 @@ async function handle(
       return NextResponse.json(await receiveTaxCoreAudience(req), {
         headers: { "Cache-Control": "no-store" },
       });
+    if (action === "integrations/life-intake" && req.method === "POST")
+      return NextResponse.json(await receiveLifeIntake(req), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    if (action === "operations-jobs" && req.method === "POST")
+      return NextResponse.json(await operationsJob(req), {
+        headers: { "Cache-Control": "no-store" },
+      });
     const token = req.cookies.get("bizcore_session")?.value;
     if (
       req.method === "POST" &&
@@ -164,9 +181,14 @@ async function handle(
       return NextResponse.json(
         await db.business.create({
           data: {
+            workspaceConfig: initialWorkspaceConfig({
+              teamSize: String(body.teamSize || "Unspecified"),
+              operatingModel: String(body.operatingModel || "Unspecified"),
+            }) as import("@prisma/client").Prisma.InputJsonValue,
             ownerId: user.id,
             name: body.name.trim(),
             industry: body.industry.trim(),
+            industryKey: industryKey(body.industry),
             description:
               typeof body.description === "string"
                 ? body.description.slice(0, 10000)
@@ -181,6 +203,32 @@ async function handle(
         req.nextUrl.searchParams.get("businessId") ??
         undefined,
       async (actor) => {
+        await portalRestriction(actor, action, req.method);
+        if (action === "portal-context" && req.method === "GET")
+          return NextResponse.json(await portalContext(actor), {
+            headers: { "Cache-Control": "private, no-store" },
+          });
+        if (
+          action === "workspace" &&
+          req.method === "GET" &&
+          (await portalContext(actor)).portalOnly
+        )
+          return NextResponse.json(
+            {
+              portalOnly: true,
+              activeBusinessId: (await portalContext(actor)).businessId,
+            },
+            { headers: { "Cache-Control": "private, no-store" } },
+          );
+        if (path[0] === "operations" && path.length === 2) {
+          const result =
+            req.method === "GET"
+              ? await operationsRead(actor, path[1], req.nextUrl.searchParams)
+              : await operationsMutation(actor, path[1], body);
+          return NextResponse.json(result, {
+            headers: { "Cache-Control": "private, no-store" },
+          });
+        }
         if (action === "atd/status" && req.method === "GET")
           return NextResponse.json(await atdStatus(actor), {
             headers: { "Cache-Control": "private, no-store" },

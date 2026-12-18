@@ -357,6 +357,18 @@ test("Connected role workflows and server-side authorization", async (t) => {
           for (const module of sections) {
             const fields: Record<string, unknown> = {};
             for (const f of moduleFields[module] ?? []) {
+              if (
+                [
+                  "worker",
+                  "milestones",
+                  "contact",
+                  "task-links",
+                  "initiative-links",
+                  "record-link",
+                  "task-link",
+                ].includes(f.type ?? "")
+              )
+                continue;
               if (f.type === "platforms") {
                 fields[f.key] = ["Instagram", "Facebook"];
                 continue;
@@ -392,6 +404,7 @@ test("Connected role workflows and server-side authorization", async (t) => {
               title: `${prefix} ${module}`,
               description: "Structured center record test",
               ownerId: s.user.id,
+              dueDate: "2026-12-31",
               status: "Draft",
               fields,
             });
