@@ -29,6 +29,12 @@ export async function personalWorkspaceSnapshot(u: User) {
             center,
             {
               ...dashboard,
+              collections: dashboard.collections?.map((collection) => ({
+                ...collection,
+                cards: collection.cards.filter(
+                  (card) => card.source !== "commissions" || financeAccess(u),
+                ),
+              })),
               cards: dashboard.cards.filter(
                 (card) => card.source !== "commissions" || financeAccess(u),
               ),

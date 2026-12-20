@@ -1,7 +1,7 @@
 import { taskStatuses, type Actor, isExecutive } from "./config";
 import { HttpError } from "./errors";
 
-export type StatusOption = { name: string; state: string };
+export type StatusOption = { name: string; state: string; color?: string };
 export type TaskItem = {
   id: string;
   title: string;
@@ -28,7 +28,13 @@ export function validateStatusOptions(value: unknown): StatusOption[] {
       !taskStatuses.includes(item.state)
     )
       throw new HttpError(400, "Each status needs a name and a workflow stage");
-    return { name: item.name.trim(), state: item.state as string };
+    if (item.color !== undefined && !/^#[0-9a-f]{6}$/i.test(item.color))
+      throw new HttpError(400, "Use a valid status color");
+    return {
+      name: item.name.trim(),
+      state: item.state as string,
+      ...(item.color ? { color: String(item.color) } : {}),
+    };
   });
   if (
     new Set(result.map((item) => item.name.toLowerCase())).size !==

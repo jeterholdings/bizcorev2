@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Approval, Workspace, WorkRecord } from "@/lib/types";
 import {
@@ -31,6 +32,19 @@ export function ExecutiveDecisions({
   openTask: (id: string) => void;
   focusId?: string | null;
 }) {
+  const heroActive = usePageHeroActions({
+    primary: isExecutive(data.user)
+      ? {
+          label: "Record decision",
+          icon: "plus",
+          onClick: () => setEditor("new"),
+        }
+      : { label: "Request decision", icon: "plus", onClick: request },
+    secondary: {
+      label: isExecutive(data.user) ? "Request decision" : "All decisions",
+      onClick: isExecutive(data.user) ? request : () => setStatus("All"),
+    },
+  });
   const [query, setQuery] = useState(""),
     [status, setStatus] = useState(focusId ? "All" : "Needs a decision"),
     [kind, setKind] = useState(""),
@@ -79,8 +93,8 @@ export function ExecutiveDecisions({
           </p>
         </div>
         <div className="row">
-          <button onClick={request}>Request decision</button>
-          {isExecutive(data.user) && (
+          {!heroActive && <button onClick={request}>Request decision</button>}
+          {isExecutive(data.user) && !heroActive && (
             <button className="primary" onClick={() => setEditor("new")}>
               Record decision
             </button>

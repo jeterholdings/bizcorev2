@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
 import { canCenter } from "@/lib/config";
@@ -39,6 +40,19 @@ export function OperationsWorkDelivery({
   tool: (page: string, caseId?: string) => void;
   initialRecordId?: string | null;
 }) {
+  const heroActive = usePageHeroActions({
+    primary: canManageOperations(data.user)
+      ? {
+          label: "New project",
+          icon: "plus",
+          onClick: () => {
+            setView("Projects");
+            setEditor(projectModule);
+          },
+        }
+      : { label: "New assignment", icon: "plus", onClick: () => newTask() },
+    secondary: { label: "New assignment", onClick: () => newTask() },
+  });
   const [editor, setEditor] = useState<WorkRecord | string | null>(
       () =>
         data.records.find((record) => record.id === initialRecordId) ?? null,
@@ -78,8 +92,10 @@ export function OperationsWorkDelivery({
           </p>
         </div>
         <div className="row">
-          <button onClick={() => newTask()}>New assignment</button>
-          {canManageOperations(data.user) && (
+          {!heroActive && (
+            <button onClick={() => newTask()}>New assignment</button>
+          )}
+          {canManageOperations(data.user) && !heroActive && (
             <button
               className="primary"
               onClick={() => {

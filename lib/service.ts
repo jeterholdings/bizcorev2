@@ -1,4 +1,14 @@
 import {
+  taskProperties,
+  taskConfiguration,
+  bulkTasks,
+} from "./task-customization-service";
+import {
+  readTaskCustomization,
+  validateFieldValues,
+  stringList,
+} from "./task-customization";
+import {
   personalWorkspaceSnapshot,
   personalWorkspaceMutation,
 } from "./personal-workspace-service";
@@ -336,6 +346,8 @@ export async function snapshot(u: User) {
   return {
     ...revisions,
     ...email,
+    taskCustomization: readTaskCustomization(activeBusiness.taskCustomization),
+    taskCustomizationVersion: activeBusiness.taskCustomizationVersion,
     personalWorkspace: await personalWorkspaceSnapshot(u),
     taskApiKeys: await db.taskApiKey.findMany({
       where: { businessId: selected, userId: u.id },
@@ -465,6 +477,9 @@ export async function mutate(
   await assertMutationScope(u, action, b);
   if (["personal-workspace", "profile"].includes(action))
     return personalWorkspaceMutation(u, action, b);
+  if (action === "task-properties") return taskProperties(u, b);
+  if (action === "task-configuration") return taskConfiguration(u, b);
+  if (action === "tasks-bulk") return bulkTasks(u, b);
   if (action === "task-api-keys") return taskApiKeysMutation(u, b);
   if (action === "workspace-policy") return saveWorkspacePolicy(u, b);
   await enforceWorkspaceAction(u, action, b);
@@ -1020,7 +1035,42 @@ export async function mutate(
       if (project.version !== Number(b.projectVersion))
         fail(409, "Project changed. Refresh before adding work.");
     }
+    const taskConfig = readTaskCustomization(
+      currentBusiness().taskCustomization,
+    );
+    const customFields = validateFieldValues(
+      b.customFields ?? existing?.customFields ?? {},
+      taskConfig.fields,
+      ["In review", "Done"].includes(status),
+    );
+    for (const field of taskConfig.fields.filter(
+      (field) => field.type === "people",
+    ))
+      for (const id of (customFields[field.id] as string[] | null) ?? [])
+        await businessMember(id);
+    const taskType = String(b.taskType ?? existing?.taskType ?? "Task");
+    if (!taskConfig.types.includes(taskType))
+      fail(400, "Choose a configured task type");
+    if (
+      ["In review", "Done"].includes(status) &&
+      existing?.dependencyIds.length &&
+      (await db.task.count({
+        where: {
+          businessId: businessId(),
+          id: { in: existing.dependencyIds },
+          status: { notIn: ["Done", "Cancelled"] },
+        },
+      }))
+    )
+      fail(409, "Complete dependencies before submitting delivery");
     const data = {
+      customFields: customFields as Prisma.InputJsonValue,
+      taskType,
+      tags:
+        b.tags === undefined ? (existing?.tags ?? []) : stringList(b.tags, 20),
+      ...(!existing && b.checklist
+        ? { checklist: taskItems(b.checklist) }
+        : {}),
       title: text(b.title, "Title", 200),
       description: optional(b.description),
       center: c,
@@ -1088,6 +1138,9 @@ export async function mutate(
                   priority: existing.priority,
                   estimatedHours: existing.estimatedHours,
                   delayReason: existing.delayReason,
+                  customFields: existing.customFields,
+                  tags: existing.tags,
+                  taskType: existing.taskType,
                 },
                 after: data,
               })

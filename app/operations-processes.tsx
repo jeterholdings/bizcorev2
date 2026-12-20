@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
 import {
@@ -27,6 +28,12 @@ export function OperationsProcesses({
   openTask: (id: string) => void;
   initialRecordId?: string | null;
 }) {
+  const heroActive = usePageHeroActions({
+    primary: canManageOperations(data.user)
+      ? { label: "New process", icon: "plus", onClick: () => setEditor("new") }
+      : undefined,
+    secondary: { label: "Archived processes", onClick: () => setArchive(true) },
+  });
   const [query, setQuery] = useState(""),
     [archive, setArchive] = useState(false),
     [editor, setEditor] = useState<WorkRecord | "new" | null>(
@@ -53,7 +60,7 @@ export function OperationsProcesses({
             checklist.
           </p>
         </div>
-        {canManageOperations(data.user) && (
+        {canManageOperations(data.user) && !heroActive && (
           <button className="primary" onClick={() => setEditor("new")}>
             New process
           </button>

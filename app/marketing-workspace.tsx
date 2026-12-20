@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
 import type { WorkRecord, Workspace } from "@/lib/types";
@@ -231,6 +232,22 @@ export function ContentPlanner({
   busy: boolean;
   error: string;
 }) {
+  usePageHeroActions({
+    primary: {
+      label: "Create content",
+      icon: "plus",
+      onClick: () => draft(),
+      disabled: !(canCenter(data.user, "Marketing") && manages(data.user)),
+    },
+    secondary: {
+      label: "This week",
+      onClick: () => {
+        setWeek(sunday(today()));
+        setMonth(today().slice(0, 7));
+        setView("Week");
+      },
+    },
+  });
   const [month, setMonth] = useState(today().slice(0, 7));
   const [view, setView] = useState<"Week" | "Month">("Week");
   const sunday = (day: string) =>

@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
 import type { OpenRecord, Save } from "./marketing-workspace";
@@ -17,6 +18,22 @@ export function PeopleWorkflows({
   busy: boolean;
 }) {
   const hiring = ["Talent Management", "Hiring Roles"].includes(page);
+  const heroActive = usePageHeroActions({
+    primary: canAction(data.user, "HR", "create")
+      ? {
+          label: hiring ? "New candidate" : "Record availability",
+          icon: "plus",
+          onClick: () =>
+            open(undefined, {
+              module: hiring ? "Talent Management" : "Workforce",
+              fields: hiring ? undefined : { kind: "Schedule" },
+            }),
+        }
+      : undefined,
+    secondary: hiring
+      ? { label: "Open roles", onClick: () => setView("Roles") }
+      : { label: "Attendance", onClick: () => setView("Attendance") },
+  });
   const [view, setView] = useState(hiring ? "Candidates" : "Leave request");
   const [search, setSearch] = useState("");
   const records = data.records.filter(
@@ -43,7 +60,7 @@ export function PeopleWorkflows({
             ? "Keep roles, candidates, interviews, and offer terms together. Hiring creates a linked People profile once, preserving the candidate history. Account access remains a separate authorized action."
             : "Schedules, leave, absences, and clocked attendance are separate views. Clock entries retain their original identity; leave decisions use the existing approval workflow."}
         </p>
-        {canAction(data.user, "HR", "create") && (
+        {canAction(data.user, "HR", "create") && !heroActive && (
           <button
             onClick={() =>
               open(undefined, {
