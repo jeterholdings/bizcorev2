@@ -60,6 +60,7 @@ model Business {
  owner User? @relation("BusinessOwner",fields:[ownerId],references:[id])
  memberships BusinessMembership[]
  atdConnection AtdConnection?
+ atdIntakeReceipts AtdIntakeReceipt[]
  @@unique([ownerId,name])
  tasks Task[]
  records Record[]
@@ -426,6 +427,18 @@ model AtdConnection {
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
  @@unique([origin,tenantId])
+}
+
+model AtdIntakeReceipt {
+ id String @id @default(cuid())
+ businessId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ eventId String
+ intakeId String
+ preferredMemberId String?
+ status String @default("Pending review")
+ createdAt DateTime @default(now())
+ @@unique([businessId,eventId])
 }
 
 model EvidenceContent {
