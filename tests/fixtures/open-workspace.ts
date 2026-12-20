@@ -54,14 +54,10 @@ export async function openWorkspace(page: string) {
   await screen.findByRole("heading", {
     name: `${center === "People / HR" ? "HR" : center} overview`,
   });
-  if (page === "Tasks & Workload") {
-    fireEvent.click(screen.getByRole("button", { name: /^Open work/ }));
-    return;
-  }
   const details = [...document.querySelectorAll("details")].find(
     (element) =>
       element.querySelector("summary")?.textContent ===
-      `Inspect ${center === "People / HR" ? "HR" : center} records & tools`,
+      `${center === "People / HR" ? "HR" : center} quick links & tools`,
   )!;
   details.open = true;
   fireEvent.click(within(details).getByRole("button", { name: page }));

@@ -5,6 +5,9 @@ datasource db {
  provider = "postgresql"
 }
 model User {
+ workspacePreferences WorkspacePreference[]
+ zohoConnections ZohoMailConnection[]
+ taskApiKeys TaskApiKey[]
  teamPortalAccess TeamPortalAccess[]
  atdActorGrants AtdActorGrant[]
  id String @id @default(cuid())
@@ -48,6 +51,9 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ workspacePreferences WorkspacePreference[]
+ zohoConnections ZohoMailConnection[]
+ taskApiKeys TaskApiKey[]
  taskStatusOptions Json @default("[]")
  taskStatusVersion Int @default(1)
  teamPortalAccess TeamPortalAccess[]
@@ -88,6 +94,7 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ integrationRequestHash String @default("")
  assigneeIds String[] @default([])
  archived Boolean @default(false)
  statusLabel String @default("")
@@ -711,4 +718,44 @@ model TeamPortalAccess {
  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
  @@unique([businessId,userId])
+}
+
+model WorkspacePreference {
+ id String @id @default(cuid())
+ businessId String
+ userId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ config Json @default("{}")
+ version Int @default(1)
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,userId])
+}
+model ZohoMailConnection {
+ id String @id @default(cuid())
+ businessId String
+ userId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ accountId String
+ email String
+ sealedTokens String
+ region String @default("us")
+ expiresAt DateTime
+ updatedAt DateTime @updatedAt
+ @@unique([businessId,userId])
+}
+model TaskApiKey {
+ id String @id @default(cuid())
+ businessId String
+ userId String
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ label String
+ tokenHash String @unique
+ expiresAt DateTime
+ revokedAt DateTime?
+ lastUsedAt DateTime?
+ createdAt DateTime @default(now())
+ @@index([businessId,userId])
 }

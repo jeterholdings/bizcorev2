@@ -1,3 +1,4 @@
+import { startZoho, zohoRead, disconnectZoho } from "@/lib/zoho-mail";
 import { portalRestriction, portalContext } from "@/lib/team-portal";
 import { initialWorkspaceConfig } from "@/lib/workspace-capabilities";
 import {
@@ -228,6 +229,30 @@ async function handle(
           return NextResponse.json(result, {
             headers: { "Cache-Control": "private, no-store" },
           });
+        }
+        if (path[0] === "zoho" && path.length === 2) {
+          if (req.method === "GET")
+            return NextResponse.json(
+              await zohoRead(actor, path[1], req.nextUrl.searchParams),
+              { headers: { "Cache-Control": "private, no-store" } },
+            );
+          if (req.method === "POST" && path[1] === "connect") {
+            const result = await startZoho(actor);
+            const response = NextResponse.json(
+              { url: result.url },
+              { headers: { "Cache-Control": "no-store" } },
+            );
+            response.cookies.set("bizcore_zoho_state", result.cookie, {
+              httpOnly: true,
+              secure: process.env.NODE_ENV === "production",
+              sameSite: "lax",
+              path: "/api/zoho/callback",
+              maxAge: 600,
+            });
+            return response;
+          }
+          if (req.method === "POST" && path[1] === "disconnect")
+            return NextResponse.json(await disconnectZoho(actor));
         }
         if (action === "atd/status" && req.method === "GET")
           return NextResponse.json(await atdStatus(actor), {

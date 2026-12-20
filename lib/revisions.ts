@@ -669,7 +669,10 @@ export async function revisionMutation(
       if (b.stop) {
         const changed = await tx.attendance.updateMany({
           where: { id: str(b.id, "Clock entry"), userId: u.id, endedAt: null },
-          data: { endedAt: new Date(), note: optional(b.note) },
+          data: {
+            endedAt: new Date(),
+            ...(b.note === undefined ? {} : { note: optional(b.note) }),
+          },
         });
         if (!changed.count) fail(409, "You are not clocked in on this entry");
         return {};
@@ -681,7 +684,11 @@ export async function revisionMutation(
       )
         fail(409, "You are already clocked in");
       return tx.attendance.create({
-        data: { userId: u.id, businessId: businessId() },
+        data: {
+          userId: u.id,
+          businessId: businessId(),
+          note: optional(b.note),
+        },
       });
     });
   if (action === "weekly-reports") {
@@ -690,7 +697,9 @@ export async function revisionMutation(
       end = new Date(start.getTime() + 7 * 86400000);
     if (start.getUTCDay() !== 1) fail(400, "Select a Monday as the week start");
     const tasks = (
-      await db.task.findMany({ where: { businessId: businessId(), archived: false } })
+      await db.task.findMany({
+        where: { businessId: businessId(), archived: false },
+      })
     ).filter(
       (t) =>
         canTask(u, t) && t.dueDate && t.dueDate >= start && t.dueDate < end,
