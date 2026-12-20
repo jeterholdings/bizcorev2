@@ -6,6 +6,13 @@ import {
   defaultStatusOptions,
   submissionStatus,
 } from "../lib/task-collaboration";
+import { PersonalDashboard, personalSidebar } from "./personal-dashboard";
+import {
+  PersonalProfile,
+  TaskIntegrationSettings,
+  ZohoMailbox,
+} from "./personal-account";
+import type { CardRow } from "../lib/personal-workspace";
 import { PeopleWorkflows } from "./people-workflows";
 import { WorkspaceConfiguration } from "./workspace-configuration";
 import { moduleEnabled } from "@/lib/workspace-capabilities";
@@ -293,8 +300,6 @@ import {
   decisionKinds,
   executivePriorities,
 } from "@/lib/executive";
-import { CenterSummary } from "./center-summary";
-import { ManagementDashboard } from "./management-dashboard";
 import { OperationsWorkspace, operationsPages } from "./operations-workspace";
 import { RevisionWorkspace, revisionPages } from "./revision-workspace";
 export default function App({
@@ -303,6 +308,10 @@ export default function App({
   demoAccounts?: readonly DemoAccount[];
 }) {
   const loadVersion = useRef(0);
+  const [timeNotes, setTimeNotes] = useState<Record<string, string>>({});
+  const [attendanceNote, setAttendanceNote] = useState<string | undefined>(
+    undefined,
+  );
   const [account, setAccount] = useState<{
     user: Person;
     businesses: Business[];
@@ -448,6 +457,13 @@ export default function App({
     setTaskId(null);
     setMobile(false);
   }, [data, center]);
+  useEffect(() => {
+    setAttendanceNote(undefined);
+  }, [
+    data?.attendance.find(
+      (entry) => entry.userId === data.user.id && !entry.endedAt,
+    )?.id,
+  ]);
   const close = useCallback(() => setDialog(null), []);
   async function signIn(
     credentials:
@@ -1058,6 +1074,55 @@ export default function App({
   const crmPages = [
     ...new Set(roleCenters.flatMap((value) => pagesForCenter(value))),
   ].filter((p) => customerPages.includes(p));
+  const personalConfig = data.personalWorkspace?.config;
+  const sidebarRank = (id: string) => {
+    const index = personalConfig?.sidebar.order.indexOf(id) ?? -1;
+    return index < 0 ? 10000 : index;
+  };
+  const personalSidebarChoices = exec
+    ? [
+        ...centerFunctionLinks("Executive", pagesForCenter("Executive")).map(
+          (link) => ({
+            id: `Executive|${link.page}`,
+            label: link.label,
+            center: "Executive",
+          }),
+        ),
+        ...roleCenters
+          .filter((value) => value !== "Executive")
+          .map((value) => ({
+            id: `${value}|@center`,
+            label: value === "HR" ? "People / HR" : value,
+            center: value,
+          })),
+      ]
+    : roleCenters.flatMap((value) =>
+        centerFunctionLinks(value, pagesForCenter(value)).map((link) => ({
+          id: `${value}|${link.page}`,
+          label: link.label,
+          center: value,
+        })),
+      );
+  const orderedRoleCenters = [...roleCenters].sort((a, b) => {
+    const rank = (value: string) =>
+      Math.min(
+        10000,
+        ...(personalConfig?.sidebar.order.map((id, index) =>
+          id.startsWith(`${value}|`) ? index : 10000,
+        ) ?? []),
+      );
+    return rank(a) - rank(b);
+  });
+  const openDashboardRow = (row: CardRow) => {
+    if (row.type === "task") setTaskId(row.id);
+    else if (row.type === "record") {
+      const record = data.records.find((item) => item.id === row.id);
+      if (record) openSourceRecord(record);
+    } else if (row.type === "approval") {
+      const approval = data.approvals.find((item) => item.id === row.id);
+      if (approval) setDialog({ kind: "decision", item: approval });
+    } else openFunction("Finance", "Invoices");
+  };
   const clock = data.attendance.find((a) => a.userId === u.id && !a.endedAt);
   const profile = data.users.find((p) => p.id === profileId);
   const headerTitles: Record<string, string> = {
@@ -1267,9 +1332,10 @@ export default function App({
           {navButton("Overview", "grid", "Home")}
           {exec ? (
             <>
-              {centerFunctionLinks(
+              {personalSidebar(
+                centerFunctionLinks("Executive", pagesForCenter("Executive")),
                 "Executive",
-                pagesForCenter("Executive"),
+                data.personalWorkspace?.config,
               ).map((item) => (
                 <button
                   key={item.label}
@@ -1288,7 +1354,15 @@ export default function App({
                 </button>
               ))}
               {roleCenters
-                .filter((c) => c !== "Executive")
+                .filter(
+                  (c) =>
+                    c !== "Executive" &&
+                    !personalConfig?.sidebar.hidden.includes(`${c}|@center`),
+                )
+                .sort(
+                  (a, b) =>
+                    sidebarRank(`${a}|@center`) - sidebarRank(`${b}|@center`),
+                )
                 .map((value) => (
                   <button
                     key={value}
@@ -1301,13 +1375,20 @@ export default function App({
                     onClick={() => openCenter(value)}
                   >
                     <Icon name="grid" />
-                    <span>{value === "HR" ? "People / HR" : value}</span>
+                    <span>
+                      {personalConfig?.sidebar.labels[`${value}|@center`] ||
+                        (value === "HR" ? "People / HR" : value)}
+                    </span>
                   </button>
                 ))}
             </>
           ) : (
-            roleCenters.map((value) => {
-              const links = centerFunctionLinks(value, pagesForCenter(value));
+            orderedRoleCenters.map((value) => {
+              const links = personalSidebar(
+                centerFunctionLinks(value, pagesForCenter(value)),
+                value,
+                data.personalWorkspace?.config,
+              );
               const renderLink = (destination: string) => {
                 const item = links.find((link) => link.page === destination)!;
                 const active =
@@ -1465,12 +1546,31 @@ export default function App({
             {data.tasks.find((t) => t.id === activeTimer.taskId)?.title ??
               "Task"}{" "}
             · started {timeLabel(activeTimer.startedAt)}
+            <label>
+              Time entry note
+              <input
+                aria-label="Time entry note"
+                maxLength={5000}
+                value={timeNotes[activeTimer.id] ?? activeTimer.note}
+                onChange={(event) =>
+                  setTimeNotes({
+                    ...timeNotes,
+                    [activeTimer.id]: event.target.value,
+                  })
+                }
+                placeholder="What did you work on?"
+              />
+            </label>
             <button
               disabled={busy}
               onClick={() =>
                 save(
                   "time",
-                  { stop: true, id: activeTimer.id },
+                  {
+                    stop: true,
+                    id: activeTimer.id,
+                    note: timeNotes[activeTimer.id] ?? activeTimer.note,
+                  },
                   "Time recorded",
                 )
               }
@@ -1513,6 +1613,41 @@ export default function App({
               </p>
             </div>
             <div className="heading-action">
+              {["Overview", "Center Home", "Management Overview"].includes(
+                page,
+              ) && (
+                <details className="header-quick-links">
+                  <summary>{center} quick links & tools</summary>
+                  <div className="header-quick-links-menu">
+                    <button onClick={addTask}>Assign work</button>
+                    {pagesForCenter(center).includes("Approvals") && (
+                      <button onClick={() => navigate("Approvals")}>
+                        Review decisions
+                      </button>
+                    )}
+                    {pagesForCenter(center).includes("Reports") && (
+                      <button onClick={() => navigate("Reports")}>
+                        View performance report
+                      </button>
+                    )}
+                    {[
+                      ...new Set(
+                        centerFunctionLinks(
+                          center,
+                          pagesForCenter(center),
+                        ).flatMap((link) => link.related),
+                      ),
+                    ].map((destination) => (
+                      <button
+                        key={destination}
+                        onClick={() => openFunction(center, destination)}
+                      >
+                        {destination}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
               {page === "Overview" ? (
                 <>
                   <span className="today">
@@ -1606,93 +1741,16 @@ export default function App({
               Back to Calendar
             </button>
           )}
-          {page === "Center Home" && exec && (
-            <>
-              <div className="stats">
-                {[
-                  ["Open work", openTasks.length],
-                  ["Overdue", openTasks.filter(overdue).length],
-                  [
-                    "Blocked",
-                    openTasks.filter((t) => t.status === "Blocked").length,
-                  ],
-                  [
-                    "Completed",
-                    centerTasks.filter((t) => t.status === "Done").length,
-                  ],
-                ].map(([label, count]) => (
-                  <button
-                    className="stat"
-                    key={label}
-                    onClick={() => {
-                      navigate("Tasks & Workload");
-                      if (center !== "Executive") setTaskCenter(center);
-                      if (label === "Open work") setStatusFilter("Open");
-                      if (label === "Overdue") setStatusFilter("Overdue");
-                      if (label === "Blocked") setStatusFilter("Blocked");
-                      if (label === "Completed") setStatusFilter("Done");
-                    }}
-                  >
-                    <span>{label}</span>
-                    <strong>{count}</strong>
-                    <small>Inspect supporting work</small>
-                  </button>
-                ))}
-              </div>
-              <CenterSummary
-                data={data}
-                center={center}
-                openRecord={(record) =>
-                  setDialog({ kind: "record", item: record })
-                }
-                openPage={navigate}
-                openLegacy={(destination) =>
-                  openFunction("Executive", destination)
-                }
-              />
-              <section className="panel padded">
-                <h2>Open tasks</h2>
-                <p>
-                  Review outstanding commitments and inspect the work behind
-                  this center.
-                </p>
-                {taskTable(
-                  [...openTasks]
-                    .sort((a, b) => Number(overdue(b)) - Number(overdue(a)))
-                    .slice(0, 5),
-                  true,
-                )}
-              </section>
-              <section className="panel padded">
-                <h2>Management actions</h2>
-                <div className="row">
-                  <button onClick={addTask}>Assign work</button>
-                  <button
-                    onClick={() => openFunction("Executive", "Approvals")}
-                  >
-                    Review decisions
-                  </button>
-                  <button onClick={() => navigate("Reports")}>
-                    View performance report
-                  </button>
-                </div>
-              </section>
-              <details className="function-tools">
-                <summary>Inspect {center} records & tools</summary>
-                <div className="row">
-                  {centerFunctionLinks(center, pagesForCenter(center))
-                    .flatMap((item) => item.related)
-                    .map((destination) => (
-                      <button
-                        key={destination}
-                        onClick={() => navigate(destination)}
-                      >
-                        {destination}
-                      </button>
-                    ))}
-                </div>
-              </details>
-            </>
+          {["Center Home", "Management Overview"].includes(page) && (
+            <PersonalDashboard
+              key={`center-${data.activeBusinessId}-${center}-${data.personalWorkspace?.version ?? 0}`}
+              data={data}
+              center={center}
+              save={save}
+              busy={busy}
+              sidebarChoices={personalSidebarChoices}
+              openRow={openDashboardRow}
+            />
           )}
           {page === "Calendar Planning" && (
             <ScheduleWorkspace
@@ -1781,17 +1839,18 @@ export default function App({
                 busy={busy}
               />
             )}
-          {operationalPages.includes(page) && (
-            <OperationsWorkspace
-              key={`${data.activeBusinessId}-${page}`}
-              data={data}
-              page={page}
-              onSetup={() => {
-                setCenter("Executive");
-                navigate("Integration Controls");
-              }}
-            />
-          )}
+          {operationalPages.includes(page) &&
+            page !== "Management Overview" && (
+              <OperationsWorkspace
+                key={`${data.activeBusinessId}-${page}`}
+                data={data}
+                page={page}
+                onSetup={() => {
+                  setCenter("Executive");
+                  navigate("Integration Controls");
+                }}
+              />
+            )}
           {page === "ATD Operations" &&
             data.isBusinessOwner &&
             businessProfile.key === "tax" && (
@@ -1840,7 +1899,13 @@ export default function App({
                           onClick={() =>
                             save(
                               "attendance",
-                              clock ? { stop: true, id: clock.id } : {},
+                              clock
+                                ? {
+                                    stop: true,
+                                    id: clock.id,
+                                    note: attendanceNote ?? clock.note,
+                                  }
+                                : { note: attendanceNote ?? "" },
                               clock ? "Clocked out" : "Clocked in",
                             )
                           }
@@ -1857,6 +1922,20 @@ export default function App({
                         My profile & attendance
                       </button>
                     </div>
+                    {attendanceEnabled && (
+                      <label className="field">
+                        <span>Work session note</span>
+                        <textarea
+                          aria-label="Work session note"
+                          maxLength={5000}
+                          value={attendanceNote ?? clock?.note ?? ""}
+                          onChange={(event) =>
+                            setAttendanceNote(event.target.value)
+                          }
+                          placeholder="Work completed, focus, or context for this session"
+                        />
+                      </label>
+                    )}
                     <div className="row between">
                       <p>
                         {activeTimer
@@ -1869,7 +1948,12 @@ export default function App({
                           onClick={() =>
                             save(
                               "time",
-                              { stop: true, id: activeTimer.id },
+                              {
+                                stop: true,
+                                id: activeTimer.id,
+                                note:
+                                  timeNotes[activeTimer.id] ?? activeTimer.note,
+                              },
                               "Timer stopped",
                             )
                           }
@@ -1881,121 +1965,15 @@ export default function App({
                   </section>
                 </>
               )}
-              {exec && (
-                <ManagementDashboard data={data} title="Business health" />
-              )}
-              {!exec && (
-                <>
-                  <div className="stats">
-                    {[
-                      [
-                        "Open assignments",
-                        openTasks.length,
-                        "Work in motion",
-                        "tasks",
-                      ],
-                      [
-                        "Completed tasks",
-                        centerTasks.filter((t) => t.status === "Done").length,
-                        "Deliveries accepted",
-                        "check",
-                      ],
-                      [
-                        "Awaiting decisions",
-                        pending.length,
-                        "Requests in your queue",
-                        "approval",
-                      ],
-                      [
-                        "Needs attention",
-                        openTasks.filter(overdue).length,
-                        "Past the target date",
-                        "clock",
-                      ],
-                    ].map(([label, value, detail, icon]) => (
-                      <button
-                        className="stat"
-                        key={label}
-                        onClick={() => {
-                          navigate(
-                            label === "Awaiting decisions"
-                              ? "Approvals"
-                              : "Tasks & Workload",
-                          );
-                          if (label === "Completed tasks")
-                            setStatusFilter("Done");
-                        }}
-                      >
-                        <span>
-                          {label}
-                          <Icon name={String(icon)} />
-                        </span>
-                        <strong>{value}</strong>
-                        <small>{detail}</small>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="dashboard-grid">
-                    <section className="panel">
-                      <div className="panel-heading">
-                        <div>
-                          <h2>Work that needs your attention</h2>
-                          <p>Your next priorities, all in one place.</p>
-                        </div>
-                        <button
-                          className="text-button"
-                          onClick={openPersonalWork}
-                        >
-                          View all →
-                        </button>
-                      </div>
-                      {taskTable(
-                        [
-                          ...openTasks.filter(
-                            (t) => exec || taskAssignees(t).includes(u.id),
-                          ),
-                        ]
-                          .sort((a, b) =>
-                            (a.dueDate ?? "9999").localeCompare(
-                              b.dueDate ?? "9999",
-                            ),
-                          )
-                          .slice(0, 5),
-                        true,
-                      )}
-                    </section>
-                    <section className="panel activity">
-                      <div className="panel-heading">
-                        <div>
-                          <h2>Latest activity</h2>
-                          <p>The business keeps moving.</p>
-                        </div>
-                        <span className="live-dot" />
-                      </div>
-                      {data.activity.length ? (
-                        data.activity.slice(0, 6).map((a) => (
-                          <article className="activity-item" key={a.id}>
-                            <Avatar person={person(a.actorId)} small />
-                            <div>
-                              <p>
-                                <b>{personName(a.actorId)}</b> ·{" "}
-                                {a.action.toLowerCase()}
-                              </p>
-                              <span>{a.details}</span>
-                              <small>{timeLabel(a.createdAt)}</small>
-                            </div>
-                          </article>
-                        ))
-                      ) : (
-                        <Empty
-                          title="A fresh start"
-                          detail="Team activity will appear here as work begins."
-                        />
-                      )}
-                    </section>
-                  </div>
-                </>
-              )}
+              <PersonalDashboard
+                key={`personal-${data.activeBusinessId}-${center}-${data.personalWorkspace?.version ?? 0}`}
+                data={data}
+                center={center}
+                save={save}
+                busy={busy}
+                sidebarChoices={personalSidebarChoices}
+                openRow={openDashboardRow}
+              />
               <div className="section-title">
                 <h2>{exec ? "Your business centers" : "Team capacity"}</h2>
                 <span>Aligned people. Shared progress.</span>
@@ -2113,7 +2091,13 @@ export default function App({
                         onClick={() =>
                           save(
                             "attendance",
-                            clock ? { stop: true, id: clock.id } : {},
+                            clock
+                              ? {
+                                  stop: true,
+                                  id: clock.id,
+                                  note: attendanceNote ?? clock.note,
+                                }
+                              : { note: attendanceNote ?? "" },
                             clock ? "Clocked out" : "Clocked in",
                           )
                         }
@@ -2137,6 +2121,31 @@ export default function App({
                             {entry.endedAt
                               ? timeLabel(entry.endedAt)
                               : "In progress"}
+                            {entry.note && <span> · {entry.note}</span>}
+                          </p>
+                        ))}
+                    </details>
+                    <details>
+                      <summary>My task time entries</summary>
+                      {data.timeEntries
+                        .filter((entry) => entry.userId === u.id)
+                        .slice(0, 30)
+                        .map((entry) => (
+                          <p key={entry.id}>
+                            <b>
+                              {data.tasks.find(
+                                (task) => task.id === entry.taskId,
+                              )?.title ??
+                                data.archivedTasks?.find(
+                                  (task) => task.id === entry.taskId,
+                                )?.title ??
+                                "Task"}
+                            </b>{" "}
+                            ·{" "}
+                            {entry.endedAt
+                              ? `${entry.minutes} minutes`
+                              : "In progress"}
+                            {entry.note && <span> · {entry.note}</span>}
                           </p>
                         ))}
                     </details>
@@ -2476,6 +2485,11 @@ export default function App({
                   <div className="row between">
                     <div>
                       <h2>{profile.name}</h2>
+                      {profile.id === u.id && (
+                        <button onClick={() => navigate("Settings")}>
+                          Edit my profile
+                        </button>
+                      )}
                       <p>
                         {profile.title} · {profile.email}
                       </p>
@@ -2834,6 +2848,12 @@ export default function App({
               openRecord={openSourceRecord}
               openTask={setTaskId}
               focusId={decisionFocus}
+            />
+          )}
+          {page === "Inbox" && (
+            <ZohoMailbox
+              key={`zoho-inbox-${data.activeBusinessId}`}
+              data={data}
             />
           )}
           {page === "Inbox" && (
@@ -3273,6 +3293,18 @@ export default function App({
           )}
           {page === "Settings" && (
             <div className="settings-grid">
+              <PersonalProfile data={data} save={save} busy={busy} />
+              <TaskIntegrationSettings
+                key={data.activeBusinessId}
+                data={data}
+                save={save}
+                busy={busy}
+              />
+              <ZohoMailbox
+                key={`zoho-settings-${data.activeBusinessId}`}
+                data={data}
+                settingsOnly
+              />
               {data.isBusinessOwner && businessProfile.key === "tax" && (
                 <AtdConsole
                   key={data.activeBusinessId}
@@ -3350,9 +3382,9 @@ export default function App({
                   share one database.
                 </p>
                 <p>
-                  External publishing, payroll transfers, cloud calendars, and
-                  email delivery are not connected. Asset fields store links to
-                  your own hosted files.
+                  Connect your personal Zoho inbox above. Asset fields link to
+                  your hosted files; external publishing, payroll, and calendar
+                  connections are configured separately.
                 </p>
               </section>
             </div>
