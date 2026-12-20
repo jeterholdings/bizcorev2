@@ -200,7 +200,7 @@ test("role-based navigation, personal work, attendance, executive drill-down and
         await screen.findByRole("heading", {
           name: "Finance overview",
         });
-        fireEvent.click(screen.getByText("Inspect Finance records & tools"));
+        fireEvent.click(screen.getByText("Finance quick links & tools"));
         fireEvent.click(
           screen.getByRole("button", { name: "Finance Register" }),
         );
