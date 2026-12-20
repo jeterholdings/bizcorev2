@@ -83,7 +83,11 @@ async function handle(
         throw new HttpError(415, "JSON content type required");
       if (
         Number(req.headers.get("content-length") ?? 0) >
-        (action === "files" ? 3 * 1024 * 1024 + 65536 : 100000)
+        (action === "files"
+          ? 3 * 1024 * 1024 + 65536
+          : action === "personal-workspace"
+            ? 300000
+            : 100000)
       )
         throw new HttpError(413, "Request too large");
     }

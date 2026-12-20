@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
 import { issueModule } from "@/lib/operations-center";
@@ -27,6 +28,14 @@ export function OperationsIssues({
   openRecord: (record: WorkRecord) => void;
   initialRecordId?: string | null;
 }) {
+  const heroActive = usePageHeroActions({
+    primary: {
+      label: "New issue",
+      icon: "plus",
+      onClick: () => setEditor("new"),
+    },
+    secondary: { label: "All issues", onClick: () => setScope("All") },
+  });
   const [query, setQuery] = useState(""),
     [kind, setKind] = useState(""),
     [scope, setScope] = useState("Open"),
@@ -61,7 +70,11 @@ export function OperationsIssues({
             the underlying record.
           </p>
         </div>
-        <button className="primary" onClick={() => setEditor("new")}>
+        <button
+          hidden={heroActive}
+          className="primary"
+          onClick={() => setEditor("new")}
+        >
           New issue or risk
         </button>
       </section>

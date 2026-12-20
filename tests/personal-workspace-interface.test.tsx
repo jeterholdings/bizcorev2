@@ -71,9 +71,13 @@ test("Personal dashboard setup saves card rules, charts, bookmarks, and sidebar 
     fireEvent.click(
       screen.getByRole("button", { name: "Start workspace setup" }),
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Layout & appearance" }),
+    );
     fireEvent.change(screen.getByLabelText("Dashboard title"), {
       target: { value: "My delivery hub" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
     fireEvent.click(screen.getByRole("button", { name: "Edit Open tasks" }));
     fireEvent.change(screen.getByLabelText("Card title"), {
       target: { value: "My release chart" },
@@ -87,6 +91,9 @@ test("Personal dashboard setup saves card rules, charts, bookmarks, and sidebar 
     fireEvent.change(screen.getByLabelText("Y axis / measure"), {
       target: { value: "hours" },
     });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Display" }),
+    );
     fireEvent.change(screen.getByLabelText("Card width"), {
       target: { value: "full" },
     });
@@ -104,13 +111,13 @@ test("Personal dashboard setup saves card rules, charts, bookmarks, and sidebar 
       target: { value: "https://canva.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Done editing card" }));
-    const sidebar = screen.getByText("Customize sidebar").closest("details")!;
-    sidebar.open = true;
+    fireEvent.click(screen.getByText("Customize sidebar"));
     fireEvent.click(screen.getByLabelText("Show Technology Infrastructure"));
     fireEvent.change(
       screen.getByLabelText("Sidebar label for Technology Releases"),
       { target: { value: "Ship work" } },
     );
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Move My quick links up" }),
     );

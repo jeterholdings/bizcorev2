@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
 import { canCenter, isExecutive, manages } from "@/lib/config";
@@ -26,6 +27,15 @@ export function EmailMarketing({
   busy: boolean;
   error: string;
 }) {
+  const heroActive = usePageHeroActions({
+    primary: {
+      label: "New email campaign",
+      disabled: !(canCenter(data.user, "Marketing") && manages(data.user)),
+      icon: "plus",
+      onClick: () => openRecord(undefined, { module: "Email Campaigns" }),
+    },
+    secondary: { label: "Email templates", onClick: () => setTab("Templates") },
+  });
   const [tab, setTab] = useState("Campaigns");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -98,7 +108,7 @@ export function EmailMarketing({
             Manage campaigns, review copy, and see what each recipient was sent.
           </p>
         </div>
-        {canManage && (
+        {canManage && !heroActive && (
           <button
             className="primary"
             onClick={() => openRecord(undefined, { module: "Email Campaigns" })}

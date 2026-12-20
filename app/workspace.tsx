@@ -13,6 +13,14 @@ import {
   ZohoMailbox,
 } from "./personal-account";
 import type { CardRow } from "../lib/personal-workspace";
+import {
+  PageHero,
+  HeroActionProvider,
+  useRegisteredHeroActions,
+  heroDescription,
+} from "./page-hero";
+import { TaskWorkspace } from "./task-workspace";
+import { TaskProperties } from "./task-properties";
 import { PeopleWorkflows } from "./people-workflows";
 import { WorkspaceConfiguration } from "./workspace-configuration";
 import { moduleEnabled } from "@/lib/workspace-capabilities";
@@ -302,11 +310,17 @@ import {
 } from "@/lib/executive";
 import { OperationsWorkspace, operationsPages } from "./operations-workspace";
 import { RevisionWorkspace, revisionPages } from "./revision-workspace";
-export default function App({
+function WorkspaceApp({
   demoAccounts = [],
 }: {
   demoAccounts?: readonly DemoAccount[];
 }) {
+  const registeredHeroActions = useRegisteredHeroActions();
+  const [dashboardEditRequest, setDashboardEditRequest] = useState(0);
+  const [taskFocus, setTaskFocus] = useState<{
+    status: string;
+    request: number;
+  } | null>(null);
   const loadVersion = useRef(0);
   const [timeNotes, setTimeNotes] = useState<Record<string, string>>({});
   const [attendanceNote, setAttendanceNote] = useState<string | undefined>(
@@ -447,6 +461,7 @@ export default function App({
       return () => clearTimeout(t);
     }
   }, [toast]);
+  useEffect(() => setTaskFocus(null), [center, data?.activeBusinessId]);
   useEffect(() => {
     if (!data || availableCenters(data.user).some((value) => value === center))
       return;
@@ -507,6 +522,10 @@ export default function App({
                   "assigneeId",
                   "assigneeIds",
                   "parentTaskId",
+                  "customFields",
+                  "taskType",
+                  "tags",
+                  "checklist",
                   "status",
                   "priority",
                   "dueDate",
@@ -1121,6 +1140,13 @@ export default function App({
     } else if (row.type === "approval") {
       const approval = data.approvals.find((item) => item.id === row.id);
       if (approval) setDialog({ kind: "decision", item: approval });
+    } else if (row.type === "time") {
+      const entry = data.timeEntries.find((item) => item.id === row.id);
+      if (entry?.taskId) setTaskId(entry.taskId);
+    } else if (row.type === "activity") {
+      const entry = data.activity.find((item) => item.id === row.id);
+      if (entry && data.tasks.some((task) => task.id === entry.entityId))
+        setTaskId(entry.entityId);
     } else openFunction("Finance", "Invoices");
   };
   const clock = data.attendance.find((a) => a.userId === u.id && !a.endedAt);
@@ -1579,111 +1605,145 @@ export default function App({
             </button>
           </div>
         )}
-        <main className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                {center.toUpperCase()} CENTER <span>/</span>{" "}
-                {pageLabel.toUpperCase()}
-              </div>
-              <h1>
-                {page === "Overview"
-                  ? exec
-                    ? "Your business, at a glance."
-                    : "Your day, in focus."
-                  : page === "Center Home" ||
-                      executiveGoalPage ||
-                      executiveDecisionPage ||
-                      operationsPrimary ||
-                      personalWork ||
-                      currentFunction?.page === page
-                    ? pageLabel
-                    : (headerTitles[page] ?? page)}
-              </h1>
-              <p>
-                {page === "Overview"
-                  ? `Welcome back, ${u.name.split(" ")[0]}. Here’s where things stand today.`
-                  : executiveGoalPage
-                    ? "Your business outcomes, owners, and supporting work."
-                    : executiveDecisionPage
-                      ? "Requests, escalations, and recorded outcomes in one place."
-                      : isModule
-                        ? "Plan, own, and track the work that moves your business forward."
-                        : "A connected view of your team and the work ahead."}
-              </p>
-            </div>
-            <div className="heading-action">
-              {["Overview", "Center Home", "Management Overview"].includes(
-                page,
-              ) && (
-                <details className="header-quick-links">
-                  <summary>{center} quick links & tools</summary>
-                  <div className="header-quick-links-menu">
-                    <button onClick={addTask}>Assign work</button>
-                    {pagesForCenter(center).includes("Approvals") && (
-                      <button onClick={() => navigate("Approvals")}>
-                        Review decisions
-                      </button>
-                    )}
-                    {pagesForCenter(center).includes("Reports") && (
-                      <button onClick={() => navigate("Reports")}>
-                        View performance report
-                      </button>
-                    )}
-                    {[
-                      ...new Set(
-                        centerFunctionLinks(
-                          center,
-                          pagesForCenter(center),
-                        ).flatMap((link) => link.related),
-                      ),
-                    ].map((destination) => (
-                      <button
-                        key={destination}
-                        onClick={() => openFunction(center, destination)}
-                      >
-                        {destination}
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              )}
-              {page === "Overview" ? (
-                <>
-                  <span className="today">
-                    ◷ {dateLabel(new Date().toISOString())}
-                  </span>
-                  <button className="primary" onClick={addTask}>
-                    <Icon name="plus" /> Create task
-                  </button>
-                </>
-              ) : ["Tasks & Workload", "Cross-center Work"].includes(page) &&
-                !operationsWorkPage ? (
-                <button className="primary" onClick={addTask}>
-                  <Icon name="plus" /> Assign work
-                </button>
-              ) : isModule && canAction(u, center, "create") ? (
-                <button className="primary" onClick={addRecord}>
-                  <Icon name="plus" /> New record
-                </button>
-              ) : page === "Inbox" ? (
-                <button
-                  className="primary"
-                  onClick={() => setDialog({ kind: "message" })}
-                >
-                  ＋ New message
-                </button>
-              ) : page === "Team" &&
-                (data.isBusinessOwner || u.role === "HR_MANAGER") ? (
-                <button
-                  className="primary"
-                  onClick={() => setDialog({ kind: "user" })}
-                >
-                  ＋ Add team member
-                </button>
-              ) : null}
-            </div>
-          </div>
+        <main className="content has-page-hero">
+          <PageHero
+            title={
+              page === "Overview"
+                ? exec
+                  ? "Your business, at a glance."
+                  : "Your day, in focus."
+                : page === "Center Home" ||
+                    executiveGoalPage ||
+                    executiveDecisionPage ||
+                    operationsPrimary ||
+                    personalWork ||
+                    currentFunction?.page === page
+                  ? pageLabel
+                  : (headerTitles[page] ?? page)
+            }
+            eyebrow={`${center} center · ${pageLabel}`}
+            welcome={`Welcome back, ${u.name.split(" ")[0]}`}
+            description={heroDescription(
+              personalWork ? "My work" : page,
+              pageLabel,
+            )}
+            primary={
+              registeredHeroActions.primary ??
+              (page === "Overview" ||
+              page === "Center Home" ||
+              page === "Management Overview"
+                ? { label: "Create task", icon: "plus", onClick: addTask }
+                : page === "Inbox"
+                  ? {
+                      label: "New message",
+                      icon: "plus",
+                      onClick: () => setDialog({ kind: "message" }),
+                    }
+                  : page === "Team" &&
+                      (data.isBusinessOwner || u.role === "HR_MANAGER")
+                    ? {
+                        label: "Add team member",
+                        icon: "plus",
+                        onClick: () => setDialog({ kind: "user" }),
+                      }
+                    : isModule && canAction(u, center, "create")
+                      ? {
+                          label: "New record",
+                          icon: "plus",
+                          onClick: addRecord,
+                        }
+                      : {
+                          label: "My work",
+                          icon: "arrow",
+                          onClick: openPersonalWork,
+                        })
+            }
+            secondary={
+              registeredHeroActions.secondary ??
+              (["Overview", "Center Home", "Management Overview"].includes(page)
+                ? {
+                    label: "Customize dashboard",
+                    icon: "grid",
+                    onClick: () =>
+                      setDashboardEditRequest((value) => value + 1),
+                  }
+                : {
+                    label: page === "Inbox" ? "My work" : "Go to overview",
+                    icon: "arrow",
+                    onClick:
+                      page === "Inbox"
+                        ? openPersonalWork
+                        : () => navigate("Center Home"),
+                  })
+            }
+            stats={[
+              {
+                label: "Open work",
+                value: openTasks.length,
+                onClick: openPersonalWork,
+              },
+              {
+                label: "Awaiting review",
+                value: centerTasks.filter((task) => task.status === "In review")
+                  .length,
+                onClick: () => {
+                  setPersonalWork(false);
+                  setPage("Tasks & Workload");
+                  setTaskFocus({ status: "In review", request: Date.now() });
+                },
+              },
+              {
+                label: "Completed",
+                value: centerTasks.filter((task) => task.status === "Done")
+                  .length,
+                onClick: () => {
+                  setPersonalWork(false);
+                  setPage("Tasks & Workload");
+                  setTaskFocus({ status: "Done", request: Date.now() });
+                },
+              },
+            ]}
+            progress={
+              centerTasks.length
+                ? (centerTasks.filter((task) => task.status === "Done").length /
+                    centerTasks.length) *
+                  100
+                : 0
+            }
+            tools={
+              <details className="header-quick-links">
+                <summary>{center} quick links & tools</summary>
+                <div className="header-quick-links-menu">
+                  <button onClick={addTask}>Assign work</button>
+                  {pagesForCenter(center).includes("Approvals") && (
+                    <button onClick={() => navigate("Approvals")}>
+                      Review decisions
+                    </button>
+                  )}
+                  {pagesForCenter(center).includes("Reports") && (
+                    <button onClick={() => navigate("Reports")}>
+                      View performance report
+                    </button>
+                  )}
+                  {[
+                    ...new Set(
+                      centerFunctionLinks(
+                        center,
+                        pagesForCenter(center),
+                      ).flatMap((link) => link.related),
+                    ),
+                  ].map((destination) => (
+                    <button
+                      key={destination}
+                      onClick={() => openFunction(center, destination)}
+                    >
+                      {destination}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            }
+          />
           {error && (
             <div className="error" role="alert">
               {error}
@@ -1750,6 +1810,8 @@ export default function App({
               busy={busy}
               sidebarChoices={personalSidebarChoices}
               openRow={openDashboardRow}
+              editRequest={dashboardEditRequest}
+              onRefresh={() => reload()}
             />
           )}
           {page === "Calendar Planning" && (
@@ -1973,6 +2035,8 @@ export default function App({
                 busy={busy}
                 sidebarChoices={personalSidebarChoices}
                 openRow={openDashboardRow}
+                editRequest={dashboardEditRequest}
+                onRefresh={() => reload()}
               />
               <div className="section-title">
                 <h2>{exec ? "Your business centers" : "Team capacity"}</h2>
@@ -2082,8 +2146,21 @@ export default function App({
             ["Tasks & Workload", "Cross-center Work"].includes(page)) &&
             (!operationsWorkPage || operationsView === "Assignments") && (
               <>
+                <TaskWorkspace
+                  key={`work-${data.activeBusinessId}-${center}-${personalWork}`}
+                  data={data}
+                  center={center}
+                  tasks={centerTasks}
+                  personal={personalWork}
+                  focusStatus={taskFocus}
+                  busy={busy}
+                  save={save}
+                  openTask={setTaskId}
+                  newTask={addTask}
+                />
                 {personalWork && (
-                  <section className="panel padded">
+                  <details className="panel padded work-support-panel">
+                    <summary>Attendance & time</summary>
                     <h2>My attendance</h2>
                     {exec && (
                       <button
@@ -2149,11 +2226,11 @@ export default function App({
                           </p>
                         ))}
                     </details>
-                  </section>
+                  </details>
                 )}
                 {personalWork && (
-                  <section className="panel padded">
-                    <h2>Other assigned responsibilities</h2>
+                  <details className="panel padded work-support-panel">
+                    <summary>Other assigned responsibilities</summary>
                     <p>
                       Open the original record to review or complete the next
                       action.
@@ -2219,263 +2296,8 @@ export default function App({
                           !contact.archived &&
                           contact.followUpAt,
                       ) && <p>No other assigned responsibilities.</p>}
-                  </section>
+                  </details>
                 )}
-                {!personalWork && (
-                  <div className="row">
-                    <button onClick={openPersonalWork}>My assigned work</button>
-                    {pagesForCenter(center).includes("Import Assignments") && (
-                      <button onClick={() => navigate("Import Assignments")}>
-                        Import assignments
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="tabs">
-                  {[
-                    "List",
-                    "Board",
-                    "Timeline",
-                    "Workload",
-                    "Archived",
-                    ...(!operationsWorkPage ? ["Imported tasks"] : []),
-                  ].map((v) => (
-                    <button
-                      key={v}
-                      onClick={() => setView(v)}
-                      className={view === v ? "active" : ""}
-                    >
-                      {v}
-                    </button>
-                  ))}
-                </div>
-                <div className="tabs" aria-label="Task workflow stages">
-                  {[
-                    ["", "All tasks"],
-                    ["To do", "New"],
-                    ["In progress", "In progress"],
-                    ["Changes requested", "In revision"],
-                    ["In review", "Awaiting review"],
-                    ["Done", "Completed"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={label}
-                      className={statusFilter === value ? "active" : ""}
-                      onClick={() => setStatusFilter(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <TaskStatusSettings
-                  key={data.taskStatusVersion ?? 1}
-                  data={data}
-                  busy={busy}
-                  save={save}
-                />
-                <section className="panel">
-                  <div className="toolbar">
-                    <div className="search">
-                      <Icon name="search" />
-                      <input
-                        aria-label="Search tasks"
-                        placeholder="Search assignments or people…"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </div>
-                    <div className="filters">
-                      <select
-                        aria-label="Work center"
-                        value={taskCenter}
-                        onChange={(event) => setTaskCenter(event.target.value)}
-                      >
-                        <option value="">All accessible centers</option>
-                        {[
-                          ...new Set(data.tasks.map((task) => task.center)),
-                        ].map((value) => (
-                          <option key={value}>{value}</option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="Task status"
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                      >
-                        <option value="">All statuses</option>
-                        <option value="Open">Open work</option>
-                        <option value="Overdue">Overdue</option>
-                        <option value="Exceptions">Overdue or blocked</option>
-                        {[
-                          "To do",
-                          "In progress",
-                          "In review",
-                          "Done",
-                          "Changes requested",
-                        ].includes(statusFilter) && (
-                          <option value={statusFilter}>
-                            {statusFilter === "Changes requested"
-                              ? "In revision"
-                              : statusFilter}
-                          </option>
-                        )}
-                        {workflowOptions.map((option) => (
-                          <option
-                            key={option.name}
-                            value={`label:${option.name}`}
-                          >
-                            {option.name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="Business filter"
-                        value={businessFilter}
-                        onChange={(e) => setBusinessFilter(e.target.value)}
-                      >
-                        <option value="">All businesses</option>
-                        {data.businesses.map((b) => (
-                          <option value={b.id} key={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        onClick={() =>
-                          download(
-                            "bizcore-tasks.csv",
-                            filteredTasks.map(({ comments, ...t }) => ({
-                              ...t,
-                              owner: taskAssignees(t)
-                                .map(personName)
-                                .join(", "),
-                              business: businessName(t.businessId),
-                            })),
-                          )
-                        }
-                      >
-                        Export CSV
-                      </button>
-                    </div>
-                  </div>
-                  {["List", "Imported tasks", "Archived"].includes(view) ? (
-                    taskTable(filteredTasks)
-                  ) : view === "Timeline" ? (
-                    <ol className="work-timeline">
-                      {[...filteredTasks]
-                        .sort((a, b) =>
-                          (a.dueDate ?? "9999").localeCompare(
-                            b.dueDate ?? "9999",
-                          ),
-                        )
-                        .map((task) => (
-                          <li key={task.id}>
-                            <button onClick={() => setTaskId(task.id)}>
-                              <strong>
-                                {task.dueDate?.slice(0, 10) || "Unscheduled"}
-                              </strong>
-                              <span>{task.title}</span>
-                              <small>
-                                {taskAssignees(task).map(personName).join(", ")}{" "}
-                                · {task.statusLabel || task.status}
-                              </small>
-                            </button>
-                          </li>
-                        ))}
-                      {!filteredTasks.length && (
-                        <li>No assignments match this view.</li>
-                      )}
-                    </ol>
-                  ) : view === "Board" ? (
-                    <div className="board">
-                      {workflowOptions
-                        .filter((option) => option.state !== "Cancelled")
-                        .map(({ name: s }) => (
-                          <section className="board-column" key={s}>
-                            <h3>
-                              {s}
-                              <span>
-                                {
-                                  filteredTasks.filter(
-                                    (t) => (t.statusLabel || t.status) === s,
-                                  ).length
-                                }
-                              </span>
-                            </h3>
-                            {filteredTasks
-                              .filter((t) => (t.statusLabel || t.status) === s)
-                              .map((t) => (
-                                <button
-                                  key={t.id}
-                                  className="board-card"
-                                  onClick={() => setTaskId(t.id)}
-                                >
-                                  <Badge value={t.priority} />
-                                  <h4>{t.title}</h4>
-                                  <small>{businessName(t.businessId)}</small>
-                                  <div>
-                                    <Avatar
-                                      person={person(t.assigneeId)}
-                                      small
-                                    />
-                                    <span
-                                      className={overdue(t) ? "danger" : ""}
-                                    >
-                                      {dateLabel(t.dueDate)}
-                                    </span>
-                                  </div>
-                                </button>
-                              ))}
-                          </section>
-                        ))}
-                    </div>
-                  ) : (
-                    <div className="workloads">
-                      {(personalWork ? [u] : team).map((p) => {
-                        const work = filteredTasks.filter(
-                            (t) =>
-                              taskAssignees(t).includes(p.id) &&
-                              !["Done", "Cancelled"].includes(t.status),
-                          ),
-                          hours = work.reduce(
-                            (sum, t) => sum + t.estimatedHours,
-                            0,
-                          );
-                        return (
-                          <article key={p.id}>
-                            <div className="person-inline">
-                              <Avatar person={p} />
-                              <div>
-                                <h3>{p.name}</h3>
-                                <small>{p.title}</small>
-                              </div>
-                            </div>
-                            <div className="capacity">
-                              <span>
-                                {work.length} open assignments · {hours}h
-                                estimated / {p.weeklyHours}h weekly capacity
-                              </span>
-                              <div
-                                className={`progress ${hours > p.weeklyHours ? "over" : ""}`}
-                              >
-                                <i
-                                  style={{
-                                    width: `${Math.min(100, (hours / Math.max(1, p.weeklyHours)) * 100)}%`,
-                                  }}
-                                />
-                              </div>
-                              <small>
-                                All open estimates; not a date-scoped weekly
-                                schedule.
-                              </small>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
               </>
             )}
           {page === "Team" && (
@@ -3523,6 +3345,14 @@ export default function App({
                 ◷ Track time
               </button>
             </div>
+            <TaskProperties
+              key={`properties-${activeTask.id}-${activeTask.version}`}
+              task={activeTask}
+              data={data}
+              busy={busy}
+              save={save}
+              openTask={setTaskId}
+            />
             <TaskCollaboration
               key={`collaboration-${activeTask.id}-${activeTask.version}`}
               task={activeTask}
@@ -4826,5 +4656,13 @@ function FormContent({
         )}
       </div>
     </form>
+  );
+}
+
+export default function App(props: { demoAccounts?: readonly DemoAccount[] }) {
+  return (
+    <HeroActionProvider>
+      <WorkspaceApp {...props} />
+    </HeroActionProvider>
   );
 }

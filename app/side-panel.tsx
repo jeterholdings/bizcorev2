@@ -7,10 +7,12 @@ export function SidePanel({
   title,
   close,
   children,
+  fullScreen = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
+  fullScreen?: boolean;
 }) {
   const panel = useRef<HTMLElement>(null);
   const closePanel = useEffectEvent(close);
@@ -65,7 +67,7 @@ export function SidePanel({
     >
       <section
         ref={panel}
-        className="modal"
+        className={`modal ${fullScreen ? "fullscreen-modal" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

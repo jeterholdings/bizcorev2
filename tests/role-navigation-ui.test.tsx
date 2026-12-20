@@ -110,7 +110,7 @@ test("role-based navigation, personal work, attendance, executive drill-down and
           }),
           null,
         );
-        assert.equal(screen.queryByRole("button", { name: "Workforce" }), null);
+        assert.equal(nav.queryByRole("button", { name: "Workforce" }), null);
         fireEvent.click(nav.getByRole("button", { name: "Inbox" }));
         fireEvent.click(
           within(screen.getByRole("main")).getByRole("button", {
@@ -233,6 +233,7 @@ test("role-based navigation, personal work, attendance, executive drill-down and
     );
   } finally {
     cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     globalThis.fetch = originalFetch;
     for (const [key, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

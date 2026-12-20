@@ -51,6 +51,8 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ taskCustomization Json @default("{}")
+ taskCustomizationVersion Int @default(1)
  workspacePreferences WorkspacePreference[]
  zohoConnections ZohoMailConnection[]
  taskApiKeys TaskApiKey[]
@@ -94,6 +96,11 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ customFields Json @default("{}")
+ tags String[] @default([])
+ taskType String @default("Task")
+ startDate DateTime?
+ dependencyIds String[] @default([])
  integrationRequestHash String @default("")
  assigneeIds String[] @default([])
  archived Boolean @default(false)
