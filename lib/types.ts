@@ -25,6 +25,11 @@ export type Business = {
   description: string;
 };
 export type Task = {
+  customFields?: Record<string, import("./task-customization").FieldValue>;
+  tags?: string[];
+  taskType?: string;
+  startDate?: string | null;
+  dependencyIds?: string[];
   assigneeIds?: string[];
   archived?: boolean;
   statusLabel?: string;
@@ -122,6 +127,8 @@ export type Message = {
   createdAt: string;
 };
 export type Workspace = RevisionData & {
+  taskCustomization?: import("./task-customization").TaskCustomization;
+  taskCustomizationVersion?: number;
   personalWorkspace?: {
     config: import("./personal-workspace").PersonalWorkspace;
     version: number;

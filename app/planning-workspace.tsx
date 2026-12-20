@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
 import { canCenter, centers, isExecutive } from "@/lib/config";
@@ -20,6 +21,17 @@ import { SidePanel } from "./side-panel";
 type Props = { data: Workspace; save: Save; busy: boolean; error: string };
 
 export function ScheduleWorkspace({ data, save, busy, error }: Props) {
+  const heroActive = usePageHeroActions({
+    primary: {
+      label: "New calendar series",
+      icon: "plus",
+      onClick: () => setEditor("new"),
+    },
+    secondary: {
+      label: "This month",
+      onClick: () => setMonth(today().slice(0, 7)),
+    },
+  });
   const [editor, setEditor] = useState<ScheduleEntry | "new">();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [source, setSource] = useState("");
@@ -72,7 +84,11 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
           <h2>Calendar Planning</h2>
           <p>Set up recurring events, preparation deadlines, and key dates.</p>
         </div>
-        <button className="primary" onClick={() => setEditor("new")}>
+        <button
+          hidden={heroActive}
+          className="primary"
+          onClick={() => setEditor("new")}
+        >
           New calendar series
         </button>
       </div>

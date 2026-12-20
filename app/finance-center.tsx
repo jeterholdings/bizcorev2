@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { canAction } from "@/lib/config";
 import { useState } from "react";
 import type { Workspace } from "@/lib/types";
@@ -25,6 +26,34 @@ export function FinanceCenter({
     cash = ["Cash Movements", "Budget Plans"].includes(page),
     balances = page === "Balances Due",
     reports = page === "Reports";
+  const heroActive = usePageHeroActions({
+    primary:
+      !reports && canAction(data.user, "Finance", "create")
+        ? {
+            label: balances
+              ? "New balance"
+              : cash
+                ? "Record cash movement"
+                : "Record income or expense",
+            icon: "plus",
+            onClick: () =>
+              open(undefined, {
+                module: balances
+                  ? "Balances Due"
+                  : cash
+                    ? "Cash Movements"
+                    : "Finance Register",
+                fields: !balances && !cash ? { kind: "Revenue" } : undefined,
+              }),
+          }
+        : undefined,
+    secondary: {
+      label: cash ? "New spending plan" : "View invoices",
+      onClick: cash
+        ? () => open(undefined, { module: "Budget Plans" })
+        : () => navigate("Invoices & Reconciliation"),
+    },
+  });
   const records = cash
     ? data.records.filter(
         (r) =>
@@ -56,26 +85,29 @@ export function FinanceCenter({
               : "Track earned revenue, incurred expenses, and recorded cash with links to their supporting sources."}
         </p>
         <div className="row">
-          {!reports && canAction(data.user, "Finance", "create") && (
-            <button
-              onClick={() =>
-                open(undefined, {
-                  module: balances
-                    ? "Balances Due"
-                    : cash
-                      ? "Cash Movements"
-                      : "Finance Register",
-                  fields: !balances && !cash ? { kind: "Revenue" } : undefined,
-                })
-              }
-            >
-              {balances
-                ? "New balance"
-                : cash
-                  ? "Record cash movement"
-                  : "Record income or expense"}
-            </button>
-          )}
+          {!reports &&
+            canAction(data.user, "Finance", "create") &&
+            !heroActive && (
+              <button
+                onClick={() =>
+                  open(undefined, {
+                    module: balances
+                      ? "Balances Due"
+                      : cash
+                        ? "Cash Movements"
+                        : "Finance Register",
+                    fields:
+                      !balances && !cash ? { kind: "Revenue" } : undefined,
+                  })
+                }
+              >
+                {balances
+                  ? "New balance"
+                  : cash
+                    ? "Record cash movement"
+                    : "Record income or expense"}
+              </button>
+            )}
           {cash && canAction(data.user, "Finance", "create") && (
             <button onClick={() => open(undefined, { module: "Budget Plans" })}>
               New spending plan

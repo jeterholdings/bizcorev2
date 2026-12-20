@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { canAction, scopeAllows } from "@/lib/config";
 import { useState } from "react";
 import type { Workspace } from "@/lib/types";
@@ -74,6 +75,16 @@ export function FunctionRecords({
   navigate: (p: string) => void;
 }) {
   const group = functionRecordGroup(center, page)!;
+  const heroActive = usePageHeroActions({
+    primary: canAction(data.user, center, "create")
+      ? {
+          label: "New record",
+          icon: "plus",
+          onClick: () => open(undefined, { module: group.modules[0] }),
+        }
+      : undefined,
+    secondary: { label: "Archived records", onClick: () => setArchived(true) },
+  });
   const [kind, setKind] = useState("");
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
@@ -109,6 +120,7 @@ export function FunctionRecords({
         <p>{group.description}</p>
         <div className="row">
           {canAction(data.user, center, "create") &&
+            !heroActive &&
             group.modules
               .filter((m) => m !== "Bugs & Incidents")
               .map((m) => (

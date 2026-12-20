@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { useState, type FormEvent } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
 import { goalValues, isGoal, executivePriorities } from "@/lib/executive";
@@ -34,6 +35,15 @@ export function ExecutiveGoals({
   openRecord: (record: WorkRecord) => void;
   initialGoalId?: string | null;
 }) {
+  const heroActive = usePageHeroActions({
+    primary: isExecutive(data.user)
+      ? { label: "New goal", icon: "plus", onClick: () => setEditor("new") }
+      : undefined,
+    secondary: {
+      label: "Completed goals",
+      onClick: () => setScope("Completed"),
+    },
+  });
   const [query, setQuery] = useState(""),
     [scope, setScope] = useState("Current"),
     [priority, setPriority] = useState(""),
@@ -81,7 +91,7 @@ export function ExecutiveGoals({
             delivery work that supports each goal.
           </p>
         </div>
-        {isExecutive(data.user) && (
+        {isExecutive(data.user) && !heroActive && (
           <button className="primary" onClick={() => setEditor("new")}>
             New goal
           </button>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PageHero } from "./page-hero";
 import { TeamPortalWorkspace } from "./team-portal-workspace";
 export function TeamPortalEntry() {
   const [context, setContext] = useState<{
@@ -8,6 +9,7 @@ export function TeamPortalEntry() {
     portalOnly: boolean;
     user: { name: string };
   } | null>(null);
+  const [requestedSection, setRequestedSection] = useState("Home");
   const [error, setError] = useState("");
   useEffect(() => {
     const businessId = new URLSearchParams(window.location.search).get(
@@ -34,37 +36,54 @@ export function TeamPortalEntry() {
   }, []);
   return (
     <main className="portal-shell">
-      <header className="crm-header">
-        <div>
-          <span className="crm-eyebrow">BIZCORE · TEAM PORTAL</span>
-          <h1>{context?.businessName ?? "Team portal"}</h1>
-          <p>{context?.user.name}</p>
-        </div>
-        <div className="row">
-          {context && !context.portalOnly && (
-            <a href="/">Management workspace</a>
-          )}
-          <button
-            onClick={async () => {
-              await fetch("/api/logout", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: "{}",
-              });
-              window.location.assign("/");
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
+      <PageHero
+        compact
+        title={context?.businessName ?? "Team portal"}
+        eyebrow="BizCore · Team portal"
+        welcome={
+          context
+            ? `Welcome back, ${context.user.name.split(" ")[0]}`
+            : "Welcome to your workspace"
+        }
+        description="Your clients, your work, your next step."
+        primary={{
+          label: "View my clients",
+          icon: "arrow",
+          onClick: () =>
+            document
+              .querySelector<HTMLElement>(".portal-workspace button")
+              ?.click(),
+        }}
+        secondary={
+          context && !context.portalOnly
+            ? {
+                label: "Management workspace",
+                icon: "grid",
+                onClick: () => window.location.assign("/"),
+              }
+            : {
+                label: "Sign out",
+                onClick: async () => {
+                  await fetch("/api/logout", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}",
+                  });
+                  window.location.assign("/");
+                },
+              }
+        }
+      />
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {context ? (
-        <TeamPortalWorkspace businessId={context.businessId} />
+        <TeamPortalWorkspace
+          requestedSection={requestedSection}
+          businessId={context.businessId}
+        />
       ) : (
         !error && <p role="status">Loading your portal…</p>
       )}
