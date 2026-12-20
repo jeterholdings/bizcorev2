@@ -1,3 +1,10 @@
+import { taskMutation } from "./task-mutations";
+import {
+  taskAssignees,
+  statusOptions,
+  canAcceptTask,
+  taskItems,
+} from "./task-collaboration";
 import {
   enforceWorkspaceAction,
   saveWorkspacePolicy,
@@ -51,7 +58,7 @@ import {
 } from "./config";
 import { hashPassword, verifyPassword, sessionHash } from "./password";
 import { randomBytes } from "node:crypto";
-import type { User, Prisma } from "@prisma/client";
+import type { User, Prisma, Task as StoredTask } from "@prisma/client";
 import { HttpError } from "./errors";
 export { HttpError } from "./errors";
 import { planningMutation } from "./planning";
@@ -309,6 +316,18 @@ export async function snapshot(u: User) {
       orderBy: [{ startsOn: "asc" }, { title: "asc" }],
     }),
   ]);
+  const visibleTasks = tasks.filter((task) => canTask(u, task));
+  const taskHistory = await db.audit.findMany({
+    where: {
+      businessId: selected,
+      entityId: { in: visibleTasks.map((task) => task.id) },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  const withHistory = visibleTasks.map((task) => ({
+    ...task,
+    history: taskHistory.filter((entry) => entry.entityId === task.id),
+  }));
   return {
     ...revisions,
     ...email,
@@ -365,7 +384,10 @@ export async function snapshot(u: User) {
     memberships: await db.businessMembership.findMany({
       where: { businessId: selected },
     }),
-    tasks: tasks.filter((t) => canTask(u, t)),
+    taskStatusOptions: statusOptions(activeBusiness.taskStatusOptions),
+    taskStatusVersion: activeBusiness.taskStatusVersion,
+    tasks: withHistory.filter((task) => !task.archived),
+    archivedTasks: withHistory.filter((task) => task.archived),
     records: records.filter(
       (r) =>
         canAction(u, r.center, "view") &&
@@ -424,6 +446,12 @@ export async function mutate(
   await assertMutationScope(u, action, b);
   if (action === "workspace-policy") return saveWorkspacePolicy(u, b);
   await enforceWorkspaceAction(u, action, b);
+  if (
+    ["task-statuses", "task-archive", "task-breakdown", "task-review"].includes(
+      action,
+    )
+  )
+    return taskMutation(u, action, b);
   if (action === "memberships") return manageMembership(u, b);
   if (action.startsWith("email-")) return marketingMutation(u, action, b);
   if (action.startsWith("calendar-") || action === "backlog-import")
@@ -563,6 +591,7 @@ export async function mutate(
       include: { processSteps: { orderBy: { position: "asc" } } },
     });
     if (!task) fail(404, "Assignment not found");
+    if (task!.archived) fail(409, "Restore this task before making changes");
     requireThat(task!.businessId === businessId() && canTask(u, task!));
     if (["In review", "Done", "Cancelled"].includes(task!.status))
       fail(409, "The checklist is locked during review or after closure");
@@ -756,18 +785,82 @@ export async function mutate(
         return prior;
       }
     }
-    if (existing) requireThat(canTask(u, existing));
+    if (existing) {
+      requireThat(canTask(u, existing));
+      if (existing.archived)
+        fail(409, "Restore this task before making changes");
+    }
+    const parent =
+      !existing && b.parentTaskId
+        ? await db.task.findFirst({
+            where: {
+              id: String(b.parentTaskId),
+              businessId: businessId(),
+              archived: false,
+            },
+          })
+        : null;
+    if (!existing && b.parentTaskId && (!parent || !canTask(u, parent)))
+      fail(403, "Choose an accessible parent task in this business");
+    if (parent && ["Done", "Cancelled", "In review"].includes(parent.status))
+      fail(409, "Reopen the parent task before adding subtasks");
+    if (parent?.parentTaskId)
+      fail(400, "Create subtasks under a main assignment");
     const c = text(b.center ?? existing?.center, "Center");
+    if (parent && c !== parent.center)
+      fail(400, "Subtasks must use their parent's center");
+    if (existing?.parentTaskId) {
+      const parentTask = await db.task.findUnique({
+        where: { id: existing.parentTaskId },
+      });
+      if (parentTask && c !== parentTask.center)
+        fail(400, "Subtasks must use their parent's center");
+    }
     if (!centers.includes(c as (typeof centers)[number]))
       fail(400, "Invalid center");
     const a = await owner(b.assigneeId ?? existing?.assigneeId);
+    const requestedIds =
+      b.assigneeIds === undefined
+        ? existing
+          ? taskAssignees(existing)
+          : [a.id]
+        : b.assigneeIds;
+    if (
+      !Array.isArray(requestedIds) ||
+      requestedIds.length > 30 ||
+      requestedIds.some((id) => typeof id !== "string")
+    )
+      fail(400, "Choose at most 30 assignees");
+    const assigneeIds = [...new Set([a.id, ...(requestedIds as string[])])];
+    const assignees = await Promise.all(assigneeIds.map((id) => owner(id)));
+    for (const assignee of assignees)
+      requireThat(
+        canAction(assignee, c, "view") &&
+          scopeAllows(assignee, c, {
+            assigneeId: a.id,
+            assigneeIds,
+            creatorId: existing?.creatorId ?? u.id,
+          }),
+        "Assignee does not have permission to access this work",
+      );
     const manager =
       isExecutive(u) ||
       (manages(u) &&
         (canCenter(u, c) ||
           (u.role === "OPERATIONS_MANAGER" &&
             !["Executive", "HR", "Finance"].includes(c))));
-    if (!existing) requireThat(manager || (a.id === u.id && c === u.center));
+    if (!existing)
+      requireThat(
+        manager ||
+          (a.id === u.id && c === u.center) ||
+          (parent && canTask(u, parent)),
+      );
+    if (!manager && existing)
+      requireThat(
+        JSON.stringify([...assigneeIds].sort()) ===
+          JSON.stringify(taskAssignees(existing).sort()),
+        "Only managers can change task assignments",
+      );
     if (existing && !manager) {
       requireThat(
         a.id === existing.assigneeId &&
@@ -782,25 +875,24 @@ export async function mutate(
         "Only managers can change task assignments or planning",
       );
     }
-    requireThat(
-      canCenter(a, c) ||
-        isExecutive(u) ||
-        (u.role === "OPERATIONS_MANAGER" &&
-          c !== "Executive" &&
-          c !== "HR" &&
-          c !== "Finance"),
-      "Assignee belongs to a different center",
-    );
-    const status = text(b.status ?? "To do", "Status");
-    if (!taskStatuses.includes(status)) fail(400, "Invalid task status");
+    const requestedStatus = text(b.status ?? "To do", "Status");
+    const options = statusOptions(currentBusiness().taskStatusOptions);
+    const option = options.find((item) => item.name === requestedStatus);
+    const status = option?.state ?? requestedStatus;
+    if (!option && !taskStatuses.includes(status))
+      fail(400, "Invalid task status");
+    // Explicit labels select custom statuses; canonical stages remain stable for existing integrations.
+    const statusLabel =
+      option?.name ??
+      options.find((item) => item.state === status)?.name ??
+      status;
     if (status === "Done" && existing?.status !== "Done") {
       requireThat(
         existing && existing.status === "In review",
         "Submit the task for review before completion",
       );
       requireThat(
-        isExecutive(u) ||
-          (existing!.creatorId === u.id && existing!.assigneeId !== u.id),
+        canAcceptTask(u, existing) && canAction(u, c, "approve"),
         "Only the executive or assigning manager can accept delivery",
       );
     }
@@ -812,6 +904,23 @@ export async function mutate(
         409,
         "Complete the process checklist before submitting or accepting delivery",
       );
+    if (["In review", "Done"].includes(status) && existing) {
+      if (
+        taskItems(existing.checklist).some((item) => !item.done) ||
+        taskItems(existing.milestones).some((item) => !item.done) ||
+        (await db.task.count({
+          where: {
+            parentTaskId: existing.id,
+            archived: false,
+            status: { notIn: ["Done", "Cancelled"] },
+          },
+        }))
+      )
+        fail(
+          409,
+          "Complete the checklist, milestones, and subtasks before submitting delivery",
+        );
+    }
     let process = null;
     if (!existing && b.processId) {
       requireThat(canCenter(u, "Operations"));
@@ -873,7 +982,19 @@ export async function mutate(
       center: c,
       businessId: await business(b.businessId),
       assigneeId: a.id,
+      assigneeIds,
       status,
+      statusLabel,
+      reviewOutcome:
+        status === "Done"
+          ? "Accepted"
+          : status === "In review"
+            ? "Awaiting review"
+            : ["Changes requested", "Rejected"].includes(
+                  existing?.reviewOutcome ?? "",
+                )
+              ? existing!.reviewOutcome
+              : "",
       priority: text(b.priority ?? "Normal", "Priority"),
       dueDate: date(b.dueDate),
       estimatedHours: numeric(b.estimatedHours),
@@ -891,22 +1012,92 @@ export async function mutate(
       !existing?.processSteps.length
     )
       fail(400, "Add delivery details or an evidence URL before review");
+    const finishTask = async (
+      tx: Prisma.TransactionClient,
+      saved: StoredTask,
+    ) => {
+      await tx.audit.create({
+        data: {
+          actorId: u.id,
+          businessId: businessId(),
+          entityId: saved.id,
+          center: c,
+          action: existing ? "Task updated" : "Task assigned",
+          details: existing
+            ? JSON.stringify({
+                before: {
+                  title: existing.title,
+                  description: existing.description,
+                  center: existing.center,
+                  reviewOutcome: existing.reviewOutcome,
+                  assigneeIds: taskAssignees(existing),
+                  status: existing.status,
+                  statusLabel: existing.statusLabel,
+                  dueDate: existing.dueDate,
+                  evidence: existing.evidence,
+                  priority: existing.priority,
+                  estimatedHours: existing.estimatedHours,
+                  delayReason: existing.delayReason,
+                },
+                after: data,
+              })
+            : `${saved.title}: ${statusLabel}`,
+        },
+      });
+      await tx.notification.createMany({
+        data: [...new Set([...assigneeIds, saved.creatorId])]
+          .filter((id) => id !== u.id)
+          .map((userId) => ({
+            userId,
+            businessId: businessId(),
+            taskId: saved.id,
+            title: `${u.name} ${existing ? "updated" : "assigned"} “${saved.title}” · ${statusLabel}`,
+          })),
+      });
+      return saved;
+    };
     let t;
     if (existing) {
-      const updated = await db.task.updateMany({
-        where: { id: existing.id, version: Number(b.version) },
-        data: { ...data, version: { increment: 1 } },
+      t = await db.$transaction(async (tx) => {
+        const updated = await tx.task.updateMany({
+          where: {
+            id: existing.id,
+            version: Number(b.version),
+            archived: false,
+          },
+          data: { ...data, version: { increment: 1 } },
+        });
+        if (!updated.count)
+          fail(409, "This task changed. Refresh and try again.");
+        return finishTask(
+          tx,
+          await tx.task.findUniqueOrThrow({ where: { id: existing.id } }),
+        );
       });
-      if (!updated.count)
-        fail(409, "This task changed. Refresh and try again.");
-      t = await db.task.findUniqueOrThrow({ where: { id: existing.id } });
     } else {
       try {
         t = await db.$transaction(async (tx) => {
+          if (parent) {
+            const lock = await tx.task.updateMany({
+              where: {
+                id: parent.id,
+                version: parent.version,
+                archived: false,
+                status: { notIn: ["Done", "Cancelled", "In review"] },
+              },
+              data: { version: { increment: 1 } },
+            });
+            if (!lock.count)
+              fail(
+                409,
+                "Parent task changed. Refresh before adding a subtask.",
+              );
+          }
           const created = await tx.task.create({
             data: {
               ...data,
               creatorId: u.id,
+              parentTaskId: parent?.id,
               ...(process
                 ? {
                     processRecordId: process.id,
@@ -964,7 +1155,7 @@ export async function mutate(
             if (!changed.count)
               fail(409, "Project changed. Refresh before adding work.");
           }
-          return created;
+          return finishTask(tx, created);
         });
       } catch (error) {
         if (process && (error as { code?: string }).code === "P2002") {
@@ -987,39 +1178,73 @@ export async function mutate(
         throw error;
       }
     }
-    await audit(
-      u,
-      existing ? "Task updated" : "Task assigned",
-      t.id,
-      c,
-      `${t.title}: ${status}`,
-    );
-    for (const id of new Set([a.id, t.creatorId]))
-      if (id !== u.id)
-        await notify(
-          id,
-          `${u.name} ${existing ? "updated" : "assigned"} “${t.title}” · ${status}`,
-          t.id,
-        );
     return t;
   }
   if (action === "comments") {
     const t = await db.task.findUnique({ where: { id: String(b.taskId) } });
     if (!t) fail(404, "Task not found");
+    if (t!.archived) fail(409, "Restore this task before making changes");
     requireThat(canTask(u, t!));
-    const comment = await db.comment.create({
-      data: {
-        taskId: t!.id,
-        authorId: u.id,
-        body: text(b.body, "Comment", 5000),
-      },
+    const mentionIds = b.mentionIds ?? [];
+    if (
+      !Array.isArray(mentionIds) ||
+      mentionIds.length > 30 ||
+      mentionIds.some((id) => typeof id !== "string")
+    )
+      fail(400, "Choose at most 30 people to mention");
+    const mentioned = await Promise.all(
+      [...new Set(mentionIds as string[])].map((id) => businessMember(id)),
+    );
+    for (const member of mentioned)
+      requireThat(
+        canTask(member, t!),
+        "Mentioned people must have access to this task",
+      );
+    const body = text(b.body, "Comment", 5000);
+    const recipients = [
+      ...new Set([
+        ...taskAssignees(t!),
+        t!.creatorId,
+        ...mentioned.map((member) => member.id),
+      ]),
+    ].filter((id) => id !== u.id);
+    return db.$transaction(async (tx) => {
+      const lock = await tx.task.updateMany({
+        where: { id: t!.id, version: t!.version, archived: false },
+        data: { updatedAt: new Date() },
+      });
+      if (!lock.count)
+        fail(409, "This task changed. Refresh before commenting.");
+      const comment = await tx.comment.create({
+        data: {
+          taskId: t!.id,
+          authorId: u.id,
+          body,
+          mentionIds: [...new Set(mentionIds as string[])],
+        },
+      });
+      await tx.notification.createMany({
+        data: recipients.map((userId) => ({
+          userId,
+          businessId: businessId(),
+          taskId: t!.id,
+          title: `${u.name} ${mentioned.some((member) => member.id === userId) ? "mentioned you in" : "commented on"} “${t!.title}”`,
+        })),
+      });
+      await tx.audit.create({
+        data: {
+          actorId: u.id,
+          businessId: businessId(),
+          entityId: t!.id,
+          center: t!.center,
+          action: "Comment added",
+          details: body,
+        },
+      });
+      return comment;
     });
-    for (const id of new Set([t!.assigneeId, t!.creatorId]))
-      if (id !== u.id)
-        await notify(id, `${u.name} commented on “${t!.title}”`, t!.id);
-    await audit(u, "Comment added", t!.id, t!.center, t!.title);
-    return comment;
   }
+
   if (action === "records") {
     const r = b.id
       ? await db.record.findUnique({ where: { id: String(b.id) } })
@@ -1255,6 +1480,7 @@ export async function mutate(
         where: {
           id: { in: ids },
           businessId: businessId(),
+          archived: false,
           status: { notIn: ["Done", "Cancelled"] },
         },
       });
@@ -2078,6 +2304,7 @@ export async function mutate(
     }
     const t = await db.task.findUnique({ where: { id: String(b.taskId) } });
     if (!t) fail(404, "Task not found");
+    if (t!.archived) fail(409, "Restore this task before making changes");
     requireThat(canTask(u, t!));
     if (
       await db.timeEntry.findFirst({ where: { userId: u.id, endedAt: null } })

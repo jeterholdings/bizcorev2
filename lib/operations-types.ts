@@ -148,6 +148,8 @@ export type DashboardView = {
     title: string;
     status: string;
     assigneeId: string;
+    assigneeIds?: string[];
+    statusLabel?: string;
     dueDate: string | null;
     delayReason: string;
     evidence: string;

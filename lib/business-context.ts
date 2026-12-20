@@ -113,7 +113,16 @@ export async function assertMutationScope(
   // Direct targets and their parent identities are checked before domain logic or status changes.
   let target: string | null | undefined;
   let found = false;
-  if (["tasks", "process-check"].includes(action) && b.id) {
+  if (
+    [
+      "tasks",
+      "process-check",
+      "task-archive",
+      "task-breakdown",
+      "task-review",
+    ].includes(action) &&
+    b.id
+  ) {
     const x = await db.task.findUnique({ where: { id: String(b.id) } });
     if (x) {
       target = x.businessId;

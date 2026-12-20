@@ -479,14 +479,26 @@ export const canAction = (
 export const scopeAllows = (
   u: Actor,
   c: string,
-  r: { ownerId?: string; creatorId?: string; assigneeId?: string },
+  r: {
+    ownerId?: string;
+    creatorId?: string;
+    assigneeId?: string;
+    assigneeIds?: string[];
+  },
 ) => {
   const scope = u.centerPermissions?.[c]?.scope;
   if (!scope || scope === "business") return true;
   if (scope === "own") return r.ownerId === u.id || r.creatorId === u.id;
-  if (scope === "assigned") return r.ownerId === u.id || r.assigneeId === u.id;
+  if (scope === "assigned")
+    return (
+      r.ownerId === u.id ||
+      r.assigneeId === u.id ||
+      !!r.assigneeIds?.includes(u.id)
+    );
   return [u.id, ...(u.teamIds ?? [])].some((id) =>
-    [r.ownerId, r.assigneeId, r.creatorId].includes(id),
+    [r.ownerId, r.assigneeId, r.creatorId, ...(r.assigneeIds ?? [])].includes(
+      id,
+    ),
   );
 };
 export const canCenter = (u: Actor, c: string) =>
@@ -495,12 +507,22 @@ export const canCenter = (u: Actor, c: string) =>
 export const manages = (u: Actor) => u.role !== "TEAM_MEMBER";
 export const canTask = (
   u: Actor,
-  t: { center: string; assigneeId: string; creatorId: string },
+  t: {
+    center: string;
+    assigneeId: string;
+    assigneeIds?: string[];
+    creatorId: string;
+  },
 ) =>
   canAction(u, t.center, "view") &&
   scopeAllows(u, t.center, t) &&
   (isExecutive(u) ||
     t.assigneeId === u.id ||
+    !!t.assigneeIds?.includes(u.id) ||
+    (manages(u) &&
+      [t.assigneeId, ...(t.assigneeIds ?? [])].some((id) =>
+        u.teamIds?.includes(id),
+      )) ||
     t.creatorId === u.id ||
     (manages(u) &&
       (canCenter(u, t.center) ||
