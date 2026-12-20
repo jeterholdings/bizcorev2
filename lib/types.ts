@@ -122,6 +122,18 @@ export type Message = {
   createdAt: string;
 };
 export type Workspace = RevisionData & {
+  personalWorkspace?: {
+    config: import("./personal-workspace").PersonalWorkspace;
+    version: number;
+  };
+  taskApiKeys?: {
+    id: string;
+    label: string;
+    createdAt: string;
+    expiresAt: string;
+    revokedAt: string | null;
+    lastUsedAt: string | null;
+  }[];
   taskStatusOptions?: import("./task-collaboration").StatusOption[];
   taskStatusVersion?: number;
   peopleIdentities?: { id: string; title: string }[];

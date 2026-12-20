@@ -1,3 +1,8 @@
+import {
+  personalWorkspaceSnapshot,
+  personalWorkspaceMutation,
+} from "./personal-workspace-service";
+import { taskApiKeysMutation } from "./task-api";
 import { taskMutation } from "./task-mutations";
 import {
   taskAssignees,
@@ -331,6 +336,19 @@ export async function snapshot(u: User) {
   return {
     ...revisions,
     ...email,
+    personalWorkspace: await personalWorkspaceSnapshot(u),
+    taskApiKeys: await db.taskApiKey.findMany({
+      where: { businessId: selected, userId: u.id },
+      select: {
+        id: true,
+        label: true,
+        createdAt: true,
+        expiresAt: true,
+        revokedAt: true,
+        lastUsedAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    }),
     scheduleSeries,
     peopleIdentities:
       canCenter(u, "Technology") || canCenter(u, "HR")
@@ -421,6 +439,7 @@ export async function mutate(
   u: User,
   action: string,
   b: Record<string, unknown>,
+  integration?: { reference: string; hash: string },
 ) {
   if (action === "logout") {
     await db.session.deleteMany({ where: { id: String(b.sessionId) } });
@@ -444,6 +463,9 @@ export async function mutate(
     return {};
   }
   await assertMutationScope(u, action, b);
+  if (["personal-workspace", "profile"].includes(action))
+    return personalWorkspaceMutation(u, action, b);
+  if (action === "task-api-keys") return taskApiKeysMutation(u, b);
   if (action === "workspace-policy") return saveWorkspacePolicy(u, b);
   await enforceWorkspaceAction(u, action, b);
   if (
@@ -756,6 +778,28 @@ export async function mutate(
     return mutate(u, "records", { ...b, center: "Executive", module, fields });
   }
   if (action === "tasks") {
+    if (integration) {
+      const prior = await db.task.findUnique({
+        where: {
+          businessId_importReference: {
+            businessId: businessId(),
+            importReference: integration.reference,
+          },
+        },
+      });
+      if (prior) {
+        if (
+          prior.creatorId !== u.id ||
+          prior.integrationRequestHash !== integration.hash ||
+          !canTask(u, prior)
+        )
+          fail(
+            409,
+            "This request ID was already used for another task payload",
+          );
+        return prior;
+      }
+    }
     const existing = b.id
       ? await db.task.findUnique({
           where: { id: String(b.id) },
@@ -983,6 +1027,12 @@ export async function mutate(
       businessId: await business(b.businessId),
       assigneeId: a.id,
       assigneeIds,
+      ...(!existing && integration
+        ? {
+            importReference: integration.reference,
+            integrationRequestHash: integration.hash,
+          }
+        : {}),
       status,
       statusLabel,
       reviewOutcome:
@@ -1158,6 +1208,27 @@ export async function mutate(
           return finishTask(tx, created);
         });
       } catch (error) {
+        if (integration && (error as { code?: string }).code === "P2002") {
+          const prior = await db.task.findUnique({
+            where: {
+              businessId_importReference: {
+                businessId: businessId(),
+                importReference: integration.reference,
+              },
+            },
+          });
+          if (
+            prior &&
+            prior.creatorId === u.id &&
+            prior.integrationRequestHash === integration.hash &&
+            canTask(u, prior)
+          )
+            return prior;
+          fail(
+            409,
+            "This request ID was already used for another task payload",
+          );
+        }
         if (process && (error as { code?: string }).code === "P2002") {
           const prior = await db.task.findUnique({
             where: {
@@ -2298,7 +2369,7 @@ export async function mutate(
             1,
             Math.round((Date.now() - entry!.startedAt.getTime()) / 60000),
           ),
-          note: optional(b.note),
+          ...(b.note === undefined ? {} : { note: optional(b.note, 5000) }),
         },
       });
     }
@@ -2310,7 +2381,9 @@ export async function mutate(
       await db.timeEntry.findFirst({ where: { userId: u.id, endedAt: null } })
     )
       fail(409, "Stop your running timer first");
-    return db.timeEntry.create({ data: { userId: u.id, taskId: t!.id } });
+    return db.timeEntry.create({
+      data: { userId: u.id, taskId: t!.id, note: optional(b.note, 5000) },
+    });
   }
   return revisionMutation(u, action, b);
 }
