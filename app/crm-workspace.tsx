@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
 import {
@@ -47,6 +48,14 @@ export function CrmWorkspace({
   startService,
   initialContactId,
 }: Props) {
+  const heroActive = usePageHeroActions({
+    primary: {
+      label: mode === "leads" ? "Add lead" : "Add client",
+      icon: "plus",
+      onClick: () => edit(),
+    },
+    secondary: { label: "My relationships", onClick: () => setMine(true) },
+  });
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState("");
   const [followUp, setFollowUp] = useState("");
@@ -139,7 +148,7 @@ export function CrmWorkspace({
               : "Manage active relationships, service delivery, and client communication in one place."}
           </p>
         </div>
-        {(isLeads || canConvert) && (
+        {(isLeads || canConvert) && !heroActive && (
           <button className="primary" onClick={() => edit()}>
             <UserPlus size={16} /> {isLeads ? "Add lead" : "Add client"}
           </button>

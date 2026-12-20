@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import {
   useOperations,
   OperationsFrame,
@@ -49,9 +49,19 @@ type Home = {
     referrals: boolean;
   };
 };
-export function TeamPortalWorkspace({ businessId }: { businessId: string }) {
+export function TeamPortalWorkspace({
+  businessId,
+  requestedSection,
+}: {
+  businessId: string;
+  requestedSection?: string;
+}) {
   const home = useOperations<Home>(businessId, "portal"),
     [section, setSection] = useState("Home");
+  useEffect(() => {
+    if (requestedSection === "Home" || requestedSection === "Clients & returns")
+      setSection(requestedSection);
+  }, [requestedSection]);
   const data = home.data;
   const sections = [
     "Home",

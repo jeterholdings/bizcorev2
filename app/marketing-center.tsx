@@ -1,4 +1,5 @@
 "use client";
+import { usePageHeroActions } from "./page-hero";
 import { previousResult } from "@/lib/marketing-results";
 import { moduleEnabled } from "@/lib/workspace-capabilities";
 import { canAction } from "@/lib/config";
@@ -21,6 +22,23 @@ export function MarketingCenter({
   const [archived, setArchived] = useState(false);
   const audience = page === "Brand Portfolio",
     results = page === "Analytics & Insights";
+  const heroActive = usePageHeroActions({
+    primary: canAction(data.user, "Marketing", "create")
+      ? {
+          label: audience
+            ? "New audience & offer"
+            : results
+              ? "Record result"
+              : "New growth activity",
+          icon: "plus",
+          onClick: () => open(undefined, { module: page }),
+        }
+      : undefined,
+    secondary: {
+      label: "Content calendar",
+      onClick: () => navigate("Content Calendar"),
+    },
+  });
   const records = data.records.filter(
     (r) => r.center === "Marketing" && r.archived === archived,
   );
@@ -54,7 +72,7 @@ export function MarketingCenter({
               ? "Compare the same measure across periods and activities. Values are reported observations; attribution depends on the recorded method and source."
               : "Campaigns, events, partnerships, and other activities share owners, deadlines, audiences, and outcomes. Channel tools support the activity."}
         </p>
-        {canAction(data.user, "Marketing", "create") && (
+        {canAction(data.user, "Marketing", "create") && !heroActive && (
           <button onClick={() => open(undefined, { module: page })}>
             {audience
               ? "New audience & offer"

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { usePageHeroActions } from "./page-hero";
 import type { Workspace } from "../lib/types";
 type Save = (
   action: string,
@@ -15,11 +16,24 @@ export function PersonalProfile({
   save: Save;
   busy: boolean;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const heroActive = usePageHeroActions({
+    primary: {
+      label: "Save my profile",
+      onClick: () => formRef.current?.requestSubmit(),
+      disabled: busy,
+    },
+    secondary: {
+      label: "Reset changes",
+      onClick: () => formRef.current?.reset(),
+    },
+  });
   return (
     <section className="panel padded">
       <h2>Edit my profile</h2>
       <p>{data.user.email}</p>
       <form
+        ref={formRef}
         className="personal-form"
         key={`${data.user.name}-${data.user.title}`}
         onSubmit={(event) => {
@@ -50,7 +64,9 @@ export function PersonalProfile({
           Job title
           <input name="title" maxLength={160} defaultValue={data.user.title} />
         </label>
-        <button disabled={busy}>Save my profile</button>
+        <button hidden={heroActive} disabled={busy}>
+          Save my profile
+        </button>
       </form>
     </section>
   );

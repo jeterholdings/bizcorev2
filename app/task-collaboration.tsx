@@ -412,7 +412,11 @@ export function TaskStatusSettings({
             "task-statuses",
             {
               version: data.taskStatusVersion,
-              options: options.map(({ name, state }) => ({ name, state })),
+              options: options.map(({ name, state, color }) => ({
+                name,
+                state,
+                ...(color ? { color } : {}),
+              })),
               renames: Object.fromEntries(
                 options
                   .filter(
@@ -428,6 +432,18 @@ export function TaskStatusSettings({
       >
         {options.map((option, index) => (
           <div className="task-status-row" key={index}>
+            <input
+              type="color"
+              aria-label={`Status color ${index + 1}`}
+              value={option.color ?? "#087e72"}
+              onChange={(event) =>
+                setOptions(
+                  options.map((item, i) =>
+                    i === index ? { ...item, color: event.target.value } : item,
+                  ),
+                )
+              }
+            />
             <input
               aria-label={`Status name ${index + 1}`}
               required
