@@ -8,7 +8,7 @@
     "start": "next start --hostname 127.0.0.1",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui && npm run test:navigation && npm run test:atd-ui && npm run test:executive && npm run test:operations-center && npm run test:centers",
+    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui && npm run test:navigation && npm run test:atd-ui && npm run test:executive && npm run test:operations-center && npm run test:centers && npm run test:tasks",
     "typecheck": "tsc --noEmit",
     "test:ui": "tsx --test tests/interface.test.tsx",
     "test:api": "tsx --test tests/workflows.test.ts",
@@ -18,7 +18,7 @@
     "test:revisions": "tsx --test tests/revisions.test.ts",
     "integrations:sync": "tsx scripts/sync-integrations.ts",
     "test:businesses": "tsx --test tests/businesses.test.ts",
-    "test:atd": "tsx --test tests/atd.test.ts",
+    "test:atd": "tsx --test tests/atd.test.ts tests/atd-intake.test.ts",
     "vercel-build": "node scripts/vercel-build.mjs",
     "db:bootstrap": "tsx scripts/bootstrap-production.ts",
     "test:planning": "tsx --test tests/planning-marketing.test.ts",
@@ -39,7 +39,8 @@
     "verify:centers": "node --import tsx scripts/verify-refined-centers.mjs",
     "verify:tax-meeting": "node scripts/verify-tax-meeting.mjs",
     "verify:portal": "node scripts/team-portal-example.mjs --setup",
-    "example:portal": "node scripts/team-portal-example.mjs --setup --serve"
+    "example:portal": "node scripts/team-portal-example.mjs --setup --serve",
+    "test:tasks": "tsx --test tests/task-collaboration.test.ts tests/task-collaboration-interface.test.tsx"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

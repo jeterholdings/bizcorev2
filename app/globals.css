@@ -3597,3 +3597,55 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     padding: 12px;
   }
 }
+
+
+.task-collaboration {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.task-breakdown-row,
+.task-status-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.task-breakdown-row input:not([type="checkbox"]),
+.task-status-row input {
+  flex: 1;
+  min-width: 120px;
+}
+.task-breakdown-row input[type="checkbox"] {
+  width: 18px;
+  flex: 0 0 18px;
+}
+.task-collaboration form {
+  display: grid;
+  gap: 12px;
+}
+.task-collaboration label {
+  display: grid;
+  gap: 6px;
+}
+.task-history-entry {
+  border-bottom: 1px solid var(--border, #e5e7eb);
+  padding: 12px 0;
+}
+.task-history-entry small {
+  display: block;
+  margin: 4px 0;
+}
+.task-history-entry pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+select[multiple] {
+  min-height: 100px;
+}
+
+.task-history-changes { display: grid; gap: 10px; }
+.task-history-changes dt { font-weight: 600; }
+.task-history-changes dd { margin: 4px 0 0; overflow-wrap: anywhere; }

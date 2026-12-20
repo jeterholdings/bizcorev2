@@ -1,0 +1,126 @@
+import { taskStatuses, type Actor, isExecutive } from "./config";
+import { HttpError } from "./errors";
+
+export type StatusOption = { name: string; state: string };
+export type TaskItem = {
+  id: string;
+  title: string;
+  done: boolean;
+  dueDate: string;
+};
+export const defaultStatusOptions: StatusOption[] = taskStatuses.map(
+  (state) => ({ name: state, state }),
+);
+export function statusOptions(value: unknown): StatusOption[] {
+  return Array.isArray(value) && value.length
+    ? (value as StatusOption[])
+    : defaultStatusOptions;
+}
+export function validateStatusOptions(value: unknown): StatusOption[] {
+  if (!Array.isArray(value) || !value.length || value.length > 30)
+    throw new HttpError(400, "Choose 1–30 task statuses");
+  const result = value.map((item) => {
+    if (
+      !item ||
+      typeof item.name !== "string" ||
+      !item.name.trim() ||
+      item.name.length > 60 ||
+      !taskStatuses.includes(item.state)
+    )
+      throw new HttpError(400, "Each status needs a name and a workflow stage");
+    return { name: item.name.trim(), state: item.state as string };
+  });
+  if (
+    new Set(result.map((item) => item.name.toLowerCase())).size !==
+    result.length
+  )
+    throw new HttpError(400, "Status names must be unique");
+  for (const state of ["To do", "In progress", "In review", "Done"])
+    if (!result.some((item) => item.state === state))
+      throw new HttpError(
+        400,
+        "Keep a status for new work, work in progress, review, and accepted delivery",
+      );
+  // Canonical names retain their meaning in integrations and approval checks.
+  if (
+    result.some(
+      (item) => taskStatuses.includes(item.name) && item.name !== item.state,
+    )
+  )
+    throw new HttpError(
+      400,
+      "A standard status name must keep its workflow stage",
+    );
+  return result;
+}
+export function taskItems(value: unknown): TaskItem[] {
+  if (!Array.isArray(value) || value.length > 50)
+    throw new HttpError(400, "Use at most 50 checklist items or milestones");
+  const result = value.map((item) => {
+    if (
+      !item ||
+      typeof item.id !== "string" ||
+      !item.id ||
+      item.id.length > 100 ||
+      typeof item.title !== "string" ||
+      !item.title.trim() ||
+      item.title.length > 500 ||
+      typeof item.done !== "boolean"
+    )
+      throw new HttpError(
+        400,
+        "Each item needs an ID, title, and completion state",
+      );
+    const dueDate = item.dueDate ?? "";
+    if (
+      typeof dueDate !== "string" ||
+      (dueDate &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) ||
+          Number.isNaN(Date.parse(dueDate)) ||
+          new Date(dueDate).toISOString().slice(0, 10) !== dueDate))
+    )
+      throw new HttpError(400, "Use a valid milestone date");
+    return { id: item.id, title: item.title.trim(), done: item.done, dueDate };
+  });
+  if (new Set(result.map((item) => item.id)).size !== result.length)
+    throw new HttpError(400, "Item IDs must be unique");
+  return result;
+}
+export function taskAssignees(task: {
+  assigneeId: string;
+  assigneeIds?: string[];
+}): string[] {
+  return [...new Set([task.assigneeId, ...(task.assigneeIds ?? [])])];
+}
+export function canAcceptTask(
+  actor: Actor,
+  task?: {
+    creatorId: string;
+    assigneeId: string;
+    assigneeIds?: string[];
+  } | null,
+) {
+  return (
+    !!task &&
+    (isExecutive(actor) ||
+      (task.creatorId === actor.id && !taskAssignees(task).includes(actor.id)))
+  );
+}
+export function submissionStatus(
+  value: string,
+  options: StatusOption[],
+  actor: Actor,
+  task?: {
+    status: string;
+    creatorId: string;
+    assigneeId: string;
+    assigneeIds?: string[];
+  },
+) {
+  const state = options.find((option) => option.name === value)?.state ?? value;
+  return state === "Done" &&
+    task?.status !== "Done" &&
+    !(task?.status === "In review" && canAcceptTask(actor, task))
+    ? "In review"
+    : value;
+}

@@ -690,7 +690,7 @@ export async function revisionMutation(
       end = new Date(start.getTime() + 7 * 86400000);
     if (start.getUTCDay() !== 1) fail(400, "Select a Monday as the week start");
     const tasks = (
-      await db.task.findMany({ where: { businessId: businessId() } })
+      await db.task.findMany({ where: { businessId: businessId(), archived: false } })
     ).filter(
       (t) =>
         canTask(u, t) && t.dueDate && t.dueDate >= start && t.dueDate < end,
