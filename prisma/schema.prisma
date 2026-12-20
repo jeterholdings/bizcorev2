@@ -48,6 +48,8 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ taskStatusOptions Json @default("[]")
+ taskStatusVersion Int @default(1)
  teamPortalAccess TeamPortalAccess[]
  workspaceConfig Json?
  workspaceVersion Int @default(1)
@@ -85,6 +87,17 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ assigneeIds String[] @default([])
+ archived Boolean @default(false)
+ statusLabel String @default("")
+ reviewOutcome String @default("")
+ parentTaskId String?
+ parentTask Task? @relation("Subtasks", fields: [parentTaskId], references: [id], onDelete: Restrict)
+ subtasks Task[] @relation("Subtasks")
+ checklist Json @default("[]")
+ milestones Json @default("[]")
+ @@index([parentTaskId])
+ @@index([businessId, archived])
  processRecordId String?
  processRecord Record? @relation("ProcessRuns", fields: [processRecordId], references: [id], onDelete: SetNull)
  processRevision String?
@@ -122,6 +135,7 @@ model Task {
  @@index([creatorId])
 }
 model Comment {
+ mentionIds String[] @default([])
  id String @id @default(cuid())
  taskId String
  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)

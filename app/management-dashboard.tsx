@@ -1,4 +1,5 @@
 "use client";
+import { taskAssignees } from "../lib/task-collaboration";
 import { useState } from "react";
 import { industryProfile } from "@/lib/industries";
 import type { Workspace } from "@/lib/types";
@@ -181,7 +182,7 @@ export function ManagementDashboard({
                       <thead>
                         <tr>
                           <th>Assignment</th>
-                          <th>Owner</th>
+                          <th>Assigned to</th>
                           <th>Due</th>
                           <th>State</th>
                           <th>Blocker / evidence</th>
@@ -191,10 +192,10 @@ export function ManagementDashboard({
                         {state.data!.tasks.map((t) => (
                           <tr key={t.id}>
                             <td>{t.title}</td>
-                            <td>{person(t.assigneeId)}</td>
+                            <td>{taskAssignees(t).map(person).join(", ")}</td>
                             <td>{formatDate(t.dueDate)}</td>
                             <td>
-                              <Badge>{t.status}</Badge>
+                              <Badge>{t.statusLabel || t.status}</Badge>
                             </td>
                             <td>
                               {t.delayReason ||
@@ -214,31 +215,31 @@ export function ManagementDashboard({
                 )}
                 {w === "capacity" && (
                   <div className="operations-cards">
-                    {[
-                      ...new Set(state.data!.tasks.map((t) => t.assigneeId)),
-                    ].map((id) => {
-                      const tasks = state.data!.tasks.filter(
-                        (t) =>
-                          t.assigneeId === id &&
-                          !["Done", "Cancelled"].includes(t.status),
-                      );
-                      return (
-                        <article key={id}>
-                          <h4>{person(id)}</h4>
-                          <strong>
-                            {tasks.reduce(
-                              (sum, t) => sum + t.estimatedHours,
-                              0,
-                            )}
-                            h
-                          </strong>
-                          <p>
-                            {tasks.length} open assignments · estimates, not
-                            hours worked
-                          </p>
-                        </article>
-                      );
-                    })}
+                    {[...new Set(state.data!.tasks.flatMap(taskAssignees))].map(
+                      (id) => {
+                        const tasks = state.data!.tasks.filter(
+                          (t) =>
+                            taskAssignees(t).includes(id) &&
+                            !["Done", "Cancelled"].includes(t.status),
+                        );
+                        return (
+                          <article key={id}>
+                            <h4>{person(id)}</h4>
+                            <strong>
+                              {tasks.reduce(
+                                (sum, t) => sum + t.estimatedHours,
+                                0,
+                              )}
+                              h
+                            </strong>
+                            <p>
+                              {tasks.length} open assignments · estimates, not
+                              hours worked
+                            </p>
+                          </article>
+                        );
+                      },
+                    )}
                   </div>
                 )}
                 {w === "tax-queue" && (

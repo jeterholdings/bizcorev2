@@ -216,7 +216,17 @@ export async function enforceWorkspaceAction(
       module = r.module;
     }
   }
-  if (["tasks", "process-check", "comments", "time"].includes(action)) {
+  if (
+    [
+      "tasks",
+      "process-check",
+      "comments",
+      "time",
+      "task-archive",
+      "task-breakdown",
+      "task-review",
+    ].includes(action)
+  ) {
     const id = String(b.taskId || b.id || "");
     const task = await db.task.findUnique({ where: { id } });
     if (task) center = task.center;
@@ -315,7 +325,9 @@ export async function enforceWorkspaceAction(
   if (["users", "memberships", "businesses"].includes(action))
     center = u.center;
   const permission =
-    action === "decisions" || (action === "tasks" && b.status === "Done")
+    action === "decisions" ||
+    action === "task-review" ||
+    (action === "tasks" && b.status === "Done")
       ? "approve"
       : ["users", "memberships", "businesses"].includes(action)
         ? "administer"

@@ -1,4 +1,11 @@
 "use client";
+import { TaskCollaboration, TaskStatusSettings } from "./task-collaboration";
+import {
+  taskAssignees,
+  canAcceptTask,
+  defaultStatusOptions,
+  submissionStatus,
+} from "../lib/task-collaboration";
 import { PeopleWorkflows } from "./people-workflows";
 import { WorkspaceConfiguration } from "./workspace-configuration";
 import { moduleEnabled } from "@/lib/workspace-capabilities";
@@ -25,12 +32,12 @@ import {
   socialPlatforms,
   roles,
   roleCenter,
-  taskStatuses,
   isExecutive,
   manages,
   availableCenters,
   canCenter,
   canAction,
+  canTask,
 } from "@/lib/config";
 import type {
   Workspace,
@@ -112,11 +119,19 @@ const timeLabel = (d: string) =>
   });
 function taskMatchesStatus(task: Task, filter: string) {
   const open = !["Done", "Cancelled"].includes(task.status);
+  if (filter.startsWith("label:"))
+    return (task.statusLabel || task.status) === filter.slice(6);
+  if (filter === "Changes requested")
+    return (
+      ["Changes requested", "Rejected"].includes(task.reviewOutcome ?? "") &&
+      open &&
+      task.status !== "In review"
+    );
   if (filter === "Open") return open;
   if (filter === "Overdue") return open && overdue(task);
   if (filter === "Exceptions")
     return open && (overdue(task) || task.status === "Blocked");
-  return !filter || task.status === filter;
+  return !filter || task.status === filter || task.statusLabel === filter;
 }
 const dateValue = (d: string | null | undefined) => d?.slice(0, 10) ?? "";
 const roleLabel = (r: string) => r.toLowerCase().replaceAll("_", " ");
@@ -474,6 +489,8 @@ export default function App({
                   "center",
                   "businessId",
                   "assigneeId",
+                  "assigneeIds",
+                  "parentTaskId",
                   "status",
                   "priority",
                   "dueDate",
@@ -704,7 +721,10 @@ export default function App({
     personName = (id: string) => person(id)?.name ?? "Former team member",
     businessName = (id: string | null) =>
       data.businesses.find((b) => b.id === id)?.name ?? "Across businesses";
-  const centerTasks = data.tasks.filter(
+  const workflowOptions = data.taskStatusOptions ?? defaultStatusOptions;
+  const centerTasks = (
+      view === "Archived" ? (data.archivedTasks ?? []) : data.tasks
+    ).filter(
       (t) =>
         personalWork ||
         page === "Cross-center Work" ||
@@ -716,17 +736,19 @@ export default function App({
             ...deliveryModules,
           ].includes(page)) ||
         (exec && center === "Executive") ||
-        t.center === center,
+        t.center === center ||
+        taskAssignees(t).includes(u.id) ||
+        (manages(u) && taskAssignees(t).some((id) => u.teamIds?.includes(id))),
     ),
     openTasks = centerTasks.filter(
       (t) => !["Done", "Cancelled"].includes(t.status),
     );
   const filteredTasks = centerTasks.filter(
     (t) =>
-      (!personalWork || t.assigneeId === u.id) &&
+      (!personalWork || taskAssignees(t).includes(u.id)) &&
       (!taskCenter || t.center === taskCenter) &&
       (!search ||
-        `${t.title} ${t.description} ${personName(t.assigneeId)}`
+        `${t.title} ${t.description} ${taskAssignees(t).map(personName).join(" ")}`
           .toLowerCase()
           .includes(search.toLowerCase())) &&
       (!businessFilter || t.businessId === businessFilter) &&
@@ -750,7 +772,9 @@ export default function App({
   const activeTimer = data.timeEntries.find(
     (t) => t.userId === u.id && !t.endedAt,
   );
-  const activeTask = data.tasks.find((t) => t.id === taskId);
+  const activeTask = [...data.tasks, ...(data.archivedTasks ?? [])].find(
+    (t) => t.id === taskId,
+  );
   const executiveGoalPage =
     center === "Executive" && goalModules.includes(page);
   const executiveDecisionPage =
@@ -1060,7 +1084,7 @@ export default function App({
             <tr>
               <th>Task / deliverable</th>
               {!compact && <th>Business</th>}
-              <th>Owner</th>
+              <th>Assigned to</th>
               <th>Status</th>
               <th>Due date</th>
               {!compact && <th>Priority</th>}
@@ -1087,38 +1111,46 @@ export default function App({
                 <td>
                   <div className="person-inline">
                     <Avatar person={person(t.assigneeId)} small />
-                    <span>{personName(t.assigneeId)}</span>
+                    <span>{taskAssignees(t).map(personName).join(", ")}</span>
                   </div>
                 </td>
                 <td>
                   <select
                     aria-label={`Status for ${t.title}`}
-                    value={t.status}
+                    value={t.statusLabel || t.status}
                     disabled={
-                      busy || !(t.assigneeId === u.id || exec || manages(u))
+                      busy ||
+                      t.archived ||
+                      !(taskAssignees(t).includes(u.id) || exec || manages(u))
                     }
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
                     onChange={(e) =>
                       save(
                         "tasks",
-                        { ...t, status: e.target.value },
+                        {
+                          ...t,
+                          status: submissionStatus(
+                            e.target.value,
+                            workflowOptions,
+                            u,
+                            t,
+                          ),
+                        },
                         "Task status updated",
                       )
                     }
                   >
-                    {taskStatuses
-                      .filter(
-                        (status) =>
-                          status !== "Done" ||
-                          t.status === "Done" ||
-                          (t.status === "In review" &&
-                            (exec ||
-                              (t.creatorId === u.id && t.assigneeId !== u.id))),
-                      )
-                      .map((status) => (
-                        <option key={status}>{status}</option>
-                      ))}
+                    {workflowOptions.map((option) => (
+                      <option key={option.name} value={option.name}>
+                        {option.name}
+                        {option.state === "Done" &&
+                        t.status !== "Done" &&
+                        !(t.status === "In review" && canAcceptTask(u, t))
+                          ? " — submit for review"
+                          : ""}
+                      </option>
+                    ))}
                   </select>
                 </td>
                 <td className={overdue(t) ? "danger" : ""}>
@@ -1619,7 +1651,7 @@ export default function App({
                 }
               />
               <section className="panel padded">
-                <h2>Exceptions & priorities</h2>
+                <h2>Open tasks</h2>
                 <p>
                   Review outstanding commitments and inspect the work behind
                   this center.
@@ -1920,7 +1952,7 @@ export default function App({
                       {taskTable(
                         [
                           ...openTasks.filter(
-                            (t) => exec || t.assigneeId === u.id,
+                            (t) => exec || taskAssignees(t).includes(u.id),
                           ),
                         ]
                           .sort((a, b) =>
@@ -2197,6 +2229,7 @@ export default function App({
                     "Board",
                     "Timeline",
                     "Workload",
+                    "Archived",
                     ...(!operationsWorkPage ? ["Imported tasks"] : []),
                   ].map((v) => (
                     <button
@@ -2208,6 +2241,30 @@ export default function App({
                     </button>
                   ))}
                 </div>
+                <div className="tabs" aria-label="Task workflow stages">
+                  {[
+                    ["", "All tasks"],
+                    ["To do", "New"],
+                    ["In progress", "In progress"],
+                    ["Changes requested", "In revision"],
+                    ["In review", "Awaiting review"],
+                    ["Done", "Completed"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={label}
+                      className={statusFilter === value ? "active" : ""}
+                      onClick={() => setStatusFilter(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <TaskStatusSettings
+                  key={data.taskStatusVersion ?? 1}
+                  data={data}
+                  busy={busy}
+                  save={save}
+                />
                 <section className="panel">
                   <div className="toolbar">
                     <div className="search">
@@ -2241,8 +2298,26 @@ export default function App({
                         <option value="Open">Open work</option>
                         <option value="Overdue">Overdue</option>
                         <option value="Exceptions">Overdue or blocked</option>
-                        {taskStatuses.map((s) => (
-                          <option key={s}>{s}</option>
+                        {[
+                          "To do",
+                          "In progress",
+                          "In review",
+                          "Done",
+                          "Changes requested",
+                        ].includes(statusFilter) && (
+                          <option value={statusFilter}>
+                            {statusFilter === "Changes requested"
+                              ? "In revision"
+                              : statusFilter}
+                          </option>
+                        )}
+                        {workflowOptions.map((option) => (
+                          <option
+                            key={option.name}
+                            value={`label:${option.name}`}
+                          >
+                            {option.name}
+                          </option>
                         ))}
                       </select>
                       <select
@@ -2263,7 +2338,9 @@ export default function App({
                             "bizcore-tasks.csv",
                             filteredTasks.map(({ comments, ...t }) => ({
                               ...t,
-                              owner: personName(t.assigneeId),
+                              owner: taskAssignees(t)
+                                .map(personName)
+                                .join(", "),
                               business: businessName(t.businessId),
                             })),
                           )
@@ -2273,7 +2350,7 @@ export default function App({
                       </button>
                     </div>
                   </div>
-                  {["List", "Imported tasks"].includes(view) ? (
+                  {["List", "Imported tasks", "Archived"].includes(view) ? (
                     taskTable(filteredTasks)
                   ) : view === "Timeline" ? (
                     <ol className="work-timeline">
@@ -2291,7 +2368,8 @@ export default function App({
                               </strong>
                               <span>{task.title}</span>
                               <small>
-                                {personName(task.assigneeId)} · {task.status}
+                                {taskAssignees(task).map(personName).join(", ")}{" "}
+                                · {task.statusLabel || task.status}
                               </small>
                             </button>
                           </li>
@@ -2302,21 +2380,22 @@ export default function App({
                     </ol>
                   ) : view === "Board" ? (
                     <div className="board">
-                      {taskStatuses
-                        .filter((s) => s !== "Cancelled")
-                        .map((s) => (
+                      {workflowOptions
+                        .filter((option) => option.state !== "Cancelled")
+                        .map(({ name: s }) => (
                           <section className="board-column" key={s}>
                             <h3>
                               {s}
                               <span>
                                 {
-                                  filteredTasks.filter((t) => t.status === s)
-                                    .length
+                                  filteredTasks.filter(
+                                    (t) => (t.statusLabel || t.status) === s,
+                                  ).length
                                 }
                               </span>
                             </h3>
                             {filteredTasks
-                              .filter((t) => t.status === s)
+                              .filter((t) => (t.statusLabel || t.status) === s)
                               .map((t) => (
                                 <button
                                   key={t.id}
@@ -2347,7 +2426,7 @@ export default function App({
                       {(personalWork ? [u] : team).map((p) => {
                         const work = filteredTasks.filter(
                             (t) =>
-                              t.assigneeId === p.id &&
+                              taskAssignees(t).includes(p.id) &&
                               !["Done", "Cancelled"].includes(t.status),
                           ),
                           hours = work.reduce(
@@ -2481,7 +2560,7 @@ export default function App({
                   .map((p) => {
                     const ts = data.tasks.filter(
                       (t) =>
-                        t.assigneeId === p.id &&
+                        taskAssignees(t).includes(p.id) &&
                         !["Done", "Cancelled"].includes(t.status),
                     );
                     return (
@@ -3070,10 +3149,13 @@ export default function App({
                         team.map((p) => ({
                           name: p.name,
                           center: p.center,
-                          open: openTasks.filter((t) => t.assigneeId === p.id)
-                            .length,
+                          open: openTasks.filter((t) =>
+                            taskAssignees(t).includes(p.id),
+                          ).length,
                           completed: centerTasks.filter(
-                            (t) => t.assigneeId === p.id && t.status === "Done",
+                            (t) =>
+                              taskAssignees(t).includes(p.id) &&
+                              t.status === "Done",
                           ).length,
                           minutes: data.timeEntries
                             .filter((t) => t.userId === p.id)
@@ -3102,22 +3184,25 @@ export default function App({
                           <td>{p.name}</td>
                           <td>
                             {
-                              openTasks.filter((t) => t.assigneeId === p.id)
-                                .length
+                              openTasks.filter((t) =>
+                                taskAssignees(t).includes(p.id),
+                              ).length
                             }
                           </td>
                           <td>
                             {
                               centerTasks.filter(
                                 (t) =>
-                                  t.assigneeId === p.id && t.status === "Done",
+                                  taskAssignees(t).includes(p.id) &&
+                                  t.status === "Done",
                               ).length
                             }
                           </td>
                           <td>
                             {
                               openTasks.filter(
-                                (t) => t.assigneeId === p.id && overdue(t),
+                                (t) =>
+                                  taskAssignees(t).includes(p.id) && overdue(t),
                               ).length
                             }
                           </td>
@@ -3321,7 +3406,10 @@ export default function App({
         <SidePanel title="Assignment details" close={() => setTaskId(null)}>
           <div className="detail-content">
             <div className="row between">
-              <Badge value={activeTask.status} />
+              <Badge value={activeTask.statusLabel || activeTask.status} />
+              {activeTask.archived && (
+                <span className="subtle-tag">Archived</span>
+              )}
               <span className="subtle-tag">{activeTask.center} Center</span>
             </div>
             <h2>{activeTask.title}</h2>
@@ -3331,7 +3419,7 @@ export default function App({
             <dl className="detail-grid">
               <div>
                 <dt>Assigned to</dt>
-                <dd>{personName(activeTask.assigneeId)}</dd>
+                <dd>{taskAssignees(activeTask).map(personName).join(", ")}</dd>
               </div>
               <div>
                 <dt>Assigned by</dt>
@@ -3367,19 +3455,20 @@ export default function App({
               </a>
             )}
             <div className="detail-actions">
-              <button
-                className="primary"
-                onClick={() => {
-                  setDialog({ kind: "task", item: activeTask });
-                  setTaskId(null);
-                }}
-              >
-                Update assignment
-              </button>
-              {activeTask.status === "In review" &&
-                (exec ||
-                  (activeTask.creatorId === u.id &&
-                    activeTask.assigneeId !== u.id)) && (
+              {!activeTask.archived && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setDialog({ kind: "task", item: activeTask });
+                    setTaskId(null);
+                  }}
+                >
+                  Update assignment
+                </button>
+              )}
+              {!activeTask.archived &&
+                activeTask.status === "In review" &&
+                (exec || canAcceptTask(u, activeTask)) && (
                   <button
                     disabled={busy}
                     onClick={() =>
@@ -3394,7 +3483,7 @@ export default function App({
                   </button>
                 )}
               <button
-                disabled={busy || !!activeTimer}
+                disabled={busy || !!activeTimer || activeTask.archived}
                 onClick={() =>
                   save("time", { taskId: activeTask.id }, "Timer started")
                 }
@@ -3402,13 +3491,23 @@ export default function App({
                 ◷ Track time
               </button>
             </div>
-            <TaskProcessChecklist
-              key={`${activeTask.id}-${activeTask.version}`}
+            <TaskCollaboration
+              key={`collaboration-${activeTask.id}-${activeTask.version}`}
               task={activeTask}
+              data={data}
               busy={busy}
-              error={error}
               save={save}
+              openTask={setTaskId}
             />
+            {!activeTask.archived && (
+              <TaskProcessChecklist
+                key={`${activeTask.id}-${activeTask.version}`}
+                task={activeTask}
+                busy={busy}
+                error={error}
+                save={save}
+              />
+            )}
             {data.records.some(
               (record) =>
                 isProject(record) &&
@@ -3450,34 +3549,69 @@ export default function App({
                     <b>{personName(c.authorId)}</b>
                     <small>{timeLabel(c.createdAt)}</small>
                     <p className="preserve">{c.body}</p>
+                    {!!c.mentionIds?.length && (
+                      <small>
+                        Mentioned: {c.mentionIds.map(personName).join(", ")}
+                      </small>
+                    )}
                   </div>
                 </article>
               ))}
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const body = new FormData(form).get("body");
-                  const result = await save(
-                    "comments",
-                    { taskId: activeTask.id, body },
-                    "Comment shared",
-                  );
-                  if (result) form.reset();
-                }}
-              >
-                <Input label="Add an update">
-                  <textarea
-                    name="body"
-                    required
-                    rows={3}
-                    placeholder="Share progress, ask a question, or explain a blocker…"
-                  />
-                </Input>
-                <button className="primary" disabled={busy}>
-                  Post update
-                </button>
-              </form>
+              {!activeTask.archived && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const values = new FormData(form);
+                    const body = values.get("body");
+                    const result = await save(
+                      "comments",
+                      {
+                        taskId: activeTask.id,
+                        body,
+                        mentionIds: values.getAll("mentionIds"),
+                      },
+                      "Comment shared",
+                    );
+                    if (result) form.reset();
+                  }}
+                >
+                  <Input label="Add an update">
+                    <textarea
+                      name="body"
+                      required
+                      rows={3}
+                      placeholder="Share progress, ask a question, or explain a blocker…"
+                    />
+                  </Input>
+                  <Input
+                    label="Mention team members"
+                    hint="Select one or more people who can access this task. Emojis can be included in your update."
+                  >
+                    <select
+                      multiple
+                      name="mentionIds"
+                      aria-label="Mention team members"
+                    >
+                      {data.users
+                        .filter(
+                          (member) =>
+                            member.active &&
+                            member.id !== u.id &&
+                            canTask(member, activeTask),
+                        )
+                        .map((member) => (
+                          <option key={member.id} value={member.id}>
+                            {member.name}
+                          </option>
+                        ))}
+                    </select>
+                  </Input>
+                  <button className="primary" disabled={busy}>
+                    Post update
+                  </button>
+                </form>
+              )}
             </section>
           </div>
         </SidePanel>
@@ -3674,6 +3808,21 @@ function FormContent({
     if (item) b.id = item.id;
     if (kind === "task") {
       b.version = t?.version;
+      b.assigneeIds =
+        t && !taskManager
+          ? taskAssignees(t)
+          : [
+              ...new Set([
+                String(b.assigneeId),
+                ...form.getAll("assigneeIds").map(String),
+              ]),
+            ];
+      b.status = submissionStatus(
+        String(b.status),
+        data.taskStatusOptions ?? defaultStatusOptions,
+        u,
+        t,
+      );
       if (!t && sourceProcess)
         Object.assign(b, {
           processId: sourceProcess.id,
@@ -3831,7 +3980,7 @@ function FormContent({
                 ))}
               </select>
             </Input>
-            <Input label="Accountable person">
+            <Input label="Assigned to">
               {t && !taskManager ? (
                 <input
                   value={
@@ -3851,6 +4000,28 @@ function FormContent({
               )}
             </Input>
           </div>
+          {(!t || taskManager) && (
+            <Input
+              label="Additional assignees"
+              hint="Collaborators can be in other centers. The task appears in each person's work list."
+            >
+              <select
+                multiple
+                name="assigneeIds"
+                defaultValue={
+                  t ? taskAssignees(t).filter((id) => id !== t.assigneeId) : []
+                }
+              >
+                {data.users
+                  .filter((member) => member.active)
+                  .map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name} · {member.center}
+                    </option>
+                  ))}
+              </select>
+            </Input>
+          )}
           {(!t || taskManager) && businessSelect(t?.businessId)}
           <div className="form-grid">
             <Input label="Target date">
@@ -3872,22 +4043,29 @@ function FormContent({
               />
             </Input>
             <Input label="Status">
-              <select name="status" defaultValue={t?.status ?? "To do"}>
-                {taskStatuses
-                  .filter(
-                    (s) =>
-                      (!sourceProcess ||
-                        !!t ||
-                        !["In review", "Done", "Cancelled"].includes(s)) &&
-                      (s !== "Done" ||
-                        t?.status === "Done" ||
-                        (t?.status === "In review" &&
-                          (exec ||
-                            (t.creatorId === u.id && t.assigneeId !== u.id)))),
-                  )
-                  .map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
+              <select
+                name="status"
+                defaultValue={
+                  t?.statusLabel ||
+                  t?.status ||
+                  (data.taskStatusOptions ?? defaultStatusOptions).find(
+                    (option) => option.state === "To do",
+                  )?.name ||
+                  "To do"
+                }
+              >
+                {(data.taskStatusOptions ?? defaultStatusOptions).map(
+                  (option) => (
+                    <option key={option.name} value={option.name}>
+                      {option.name}
+                      {option.state === "Done" &&
+                      t?.status !== "Done" &&
+                      !(t?.status === "In review" && canAcceptTask(u, t))
+                        ? " — submit for review"
+                        : ""}
+                    </option>
+                  ),
+                )}
               </select>
             </Input>
             <Input label="Priority">

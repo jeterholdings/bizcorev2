@@ -25,6 +25,20 @@ export type Business = {
   description: string;
 };
 export type Task = {
+  assigneeIds?: string[];
+  archived?: boolean;
+  statusLabel?: string;
+  reviewOutcome?: string;
+  parentTaskId?: string | null;
+  checklist?: import("./task-collaboration").TaskItem[];
+  milestones?: import("./task-collaboration").TaskItem[];
+  history?: {
+    id: string;
+    actorId: string;
+    action: string;
+    details: string;
+    createdAt: string;
+  }[];
   processRecordId?: string | null;
   processRevision?: string | null;
   processContext?: {
@@ -58,7 +72,13 @@ export type Task = {
   version: number;
   updatedAt: string;
   createdAt: string;
-  comments: { id: string; authorId: string; body: string; createdAt: string }[];
+  comments: {
+    id: string;
+    authorId: string;
+    body: string;
+    createdAt: string;
+    mentionIds?: string[];
+  }[];
 };
 export type WorkRecord = {
   id: string;
@@ -102,6 +122,8 @@ export type Message = {
   createdAt: string;
 };
 export type Workspace = RevisionData & {
+  taskStatusOptions?: import("./task-collaboration").StatusOption[];
+  taskStatusVersion?: number;
   peopleIdentities?: { id: string; title: string }[];
   activeBusinessId: string;
   isBusinessOwner: boolean;
@@ -118,6 +140,7 @@ export type Workspace = RevisionData & {
   users: Person[];
   businesses: Business[];
   tasks: Task[];
+  archivedTasks?: Task[];
   records: WorkRecord[];
   approvals: Approval[];
   messages: Message[];

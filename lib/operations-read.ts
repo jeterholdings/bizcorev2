@@ -13,6 +13,7 @@ import {
   manages,
   centers,
   canCenter,
+  canTask,
 } from "./config";
 import { HttpError } from "./errors";
 import { commandContracts, dashboardWidgets } from "./operations-policy";
@@ -488,11 +489,28 @@ export async function operationsRead(
     );
     const taskWhere: Prisma.TaskWhereInput = {
       businessId: selected,
+      archived: false,
       ...(isExecutive(u)
         ? {}
         : {
             OR: [
               { assigneeId: u.id },
+              { assigneeIds: { has: u.id } },
+              ...(manages(u)
+                ? [
+                    {
+                      assigneeId: {
+                        in: (u as User & { teamIds?: string[] }).teamIds ?? [],
+                      },
+                    },
+                    {
+                      assigneeIds: {
+                        hasSome:
+                          (u as User & { teamIds?: string[] }).teamIds ?? [],
+                      },
+                    },
+                  ]
+                : []),
               { creatorId: u.id },
               ...(manages(u)
                 ? [
@@ -554,6 +572,10 @@ export async function operationsRead(
         title: true,
         status: true,
         assigneeId: true,
+        assigneeIds: true,
+        center: true,
+        creatorId: true,
+        statusLabel: true,
         dueDate: true,
         delayReason: true,
         evidence: true,
@@ -591,7 +613,7 @@ export async function operationsRead(
       widgets: (preference?.widgets ?? permitted).filter((w) =>
         permitted.includes(w as (typeof permitted)[number]),
       ),
-      tasks,
+      tasks: tasks.filter((task) => canTask(u, task)),
       tax:
         liveTax ??
         (connection && settings.taxPreview
