@@ -110,9 +110,18 @@ test("Interface connects executive assignment, employee delivery, and executive 
       where: { email: "member@bizcore.local" },
     });
     await user.selectOptions(
-      within(dialog).getByLabelText("Accountable person"),
+      within(dialog).getByLabelText("Assigned to"),
       member.id,
     );
+    const collaborator = await db.user.findUniqueOrThrow({
+      where: { email: "marketing@bizcore.local" },
+    });
+    const extraAssignees = within(dialog).getByLabelText(
+      "Additional assignees",
+    ) as HTMLSelectElement;
+    for (const option of extraAssignees.options)
+      option.selected = option.value === collaborator.id;
+    fireEvent.change(extraAssignees);
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
@@ -121,6 +130,13 @@ test("Interface connects executive assignment, employee delivery, and executive 
         !screen.queryByRole("dialog"),
         "Dialog should close after saving",
       ),
+    );
+    const sharedTask = await db.task.findFirstOrThrow({
+      where: { title: `${prefix} release` },
+    });
+    assert.ok(
+      sharedTask.assigneeIds.includes(collaborator.id),
+      "Additional assignees must reach the API",
     );
     await signOut();
     await signIn("member");
@@ -137,10 +153,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       (within(dialog).getByLabelText("Assignment title") as HTMLInputElement)
         .disabled,
     );
-    await user.selectOptions(
-      within(dialog).getByLabelText("Status"),
-      "In review",
-    );
+    await user.selectOptions(within(dialog).getByLabelText("Status"), "Done");
     await user.type(
       within(dialog).getByLabelText("Delivery evidence URL"),
       "https://example.com/release",

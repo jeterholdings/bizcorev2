@@ -225,6 +225,7 @@ export async function createHandoffReminders(now = new Date()) {
   const tasks = await db.task.findMany({
     where: {
       businessId: { not: null },
+      archived: false,
       status: { notIn: ["Done", "Cancelled"] },
       dueDate: { gte: new Date(week), lt: new Date(addDays(week, 7)) },
       assignee: { active: true },
