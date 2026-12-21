@@ -29,8 +29,9 @@ export async function taskMutation(
     if (!canManageTaskStatuses(u))
       throw new HttpError(
         403,
-        "Only the business owner or an authorized operations administrator can manage shared task statuses",
+        "Only active members of this business can manage task statuses",
       );
+    await businessMember(u.id, selected);
     if (!Number.isInteger(Number(b.version)) || Number(b.version) < 1)
       throw new HttpError(400, "A valid task status version is required");
     const options = validateStatusOptions(b.options);

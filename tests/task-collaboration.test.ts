@@ -317,10 +317,10 @@ test("Shared tasks, breakdowns, review, notifications, history, and archive resp
           { name: "In revision", state: "In progress" },
         ];
         await rejects(
-          call(marketing, "task-statuses", { version: 1, options }),
-          403,
+          call(marketing, "task-statuses", { version: 0, options }),
+          400,
         );
-        await call(executive, "task-statuses", {
+        await call(marketing, "task-statuses", {
           version: 1,
           options,
           renames: { Done: "Completed" },
