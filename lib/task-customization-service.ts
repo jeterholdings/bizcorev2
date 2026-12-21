@@ -22,7 +22,6 @@ import {
 } from "./task-customization";
 import {
   taskAssignees,
-  canAcceptTask,
   submissionStatus,
   taskReviewSettings,
   statusOptions,
@@ -359,18 +358,6 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
         (option) => option.name === normalized || option.state === normalized,
       );
       if (!option) throw new HttpError(400, "Choose a configured task status");
-      if (
-        option.state === "Done" &&
-        (task.requiresReview || task.status === "In review") &&
-        task.status !== "Done" &&
-        (task.status !== "In review" ||
-          !canAcceptTask(u, {
-            ...task,
-            reviewerId: currentBusiness().ownerId,
-          }) ||
-          !canAction(u, task.center, "approve"))
-      )
-        throw new HttpError(403, "Submit for review before accepting delivery");
       if (["In review", "Done"].includes(option.state)) {
         if (!manager && !taskAssignees(task).includes(u.id))
           throw new HttpError(
@@ -411,7 +398,7 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
       data.statusLabel = option.name;
       data.reviewOutcome =
         option.state === "Done"
-          ? data.requiresReview
+          ? task.status === "Done" && task.reviewOutcome === "Accepted"
             ? "Accepted"
             : "Completed"
           : option.state === "In review"

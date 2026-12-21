@@ -1,19 +1,18 @@
 # Task completion and CEO review — 12/21/2026
 
-Team members can now mark their assigned tasks complete. The status dropdown calls the final state **Completed** (the stable API/storage value is still `Done`). An ordinary task moves directly to Done, with review outcome Completed. Neither a delivery link nor delivery notes are required. If a link is provided, it must still be a valid HTTP/HTTPS URL.
+Task details and status menus offer two explicit choices:
 
-Managers can select **Requires CEO review** when assigning work or in the task's Properties. Such tasks move to In review when the assignee selects Completed or uses **Submit for CEO review**. The CEO is the selected business's owner: they receive a notification and a **Review task** entry on Home. Only that CEO can accept the work, request changes, or reject it. Requested revisions return the task to In progress while retaining its review requirement. A team member can also voluntarily select In review for an ordinary task, which designates it for CEO review.
+- **Completed / Mark complete** finishes the task immediately. CEO review, delivery notes, and a delivery link are not prerequisites.
+- **Submit for CEO review** places the task In review, notifies the selected business owner (CEO), and adds it to the CEO's Home queue. The CEO can complete the submitted task or request changes/reject it with feedback.
 
-The same rules apply to task forms, inline status changes, board moves, explicit completion buttons, and bulk changes. Assignees cannot remove a required review flag. Managers cannot clear an outstanding CEO decision; the CEO may explicitly remove that requirement. Unrelated users and other businesses remain excluded.
+Choosing Completed never automatically submits work for review. This applies to every assigned task, including tasks that previously carried a `requiresReview` flag and tasks currently awaiting review. A team member may explicitly choose completion instead of waiting for review. Completed work is available through **Show completed** in the task toolbar.
 
-Checklist items, milestones, subtasks, dependencies, required custom fields, and explicitly configured process-step evidence still retain their existing completion checks. These checks do not introduce a general task delivery-link requirement. Stale versions remain rejected, and bulk updates remain atomic.
+The task drawer shows separate **Mark complete** and **Submit for CEO review** buttons on open tasks. A CEO opening a submitted task has **Complete task** and review-outcome controls. The old “Requires CEO review” checkbox and mandatory-review messaging have been removed. Existing stored flags remain compatible metadata and cannot turn completion into a review submission.
 
-Deploy migration `20261221180000_task_completion_review` before this application version. It adds `Task.requiresReview` (default false) and `Task.reviewerId`. Existing outstanding and previously accepted reviews retain their review requirement and are assigned to the business owner. Other existing open tasks default to direct completion. The migration was applied locally for testing; production deployment still needs `npx prisma migrate deploy`.
+Forms, inline dropdowns, board moves, detail buttons, and bulk changes preserve the chosen action. Task display labels use Completed and Awaiting CEO review; the stable stored/API states remain `Done` and `In review`. Completion records outcome Completed; an explicit CEO acceptance records Accepted. Only the CEO can record a review decision.
 
-Validation includes the new `npm run test:task-completion` suite, existing task/workspace regression checks, HTTP role authorization workflows, TypeScript, production build, and a Chrome session that completes a blank-link task as a member and accepts a flagged task from the CEO queue.
+Existing checklist, milestone, subtask, dependency, configured custom-field, process-step, permission, stale-version, and bulk atomicity checks still apply. These checks do not make CEO review or a general delivery link mandatory.
 
-## Finding completed work
+This correction needs no new database migration. The earlier `20261221180000_task_completion_review` migration remains part of the schema history; its legacy flags no longer gate completion.
 
-**Completed** is available in individual task status selectors and team-member bulk actions. **Show completed** in the task toolbar includes finished tasks in the current view; **Hide completed** excludes them again. Task badges, board groups, and dashboard status displays use the same completion label. Custom status names remain unchanged. Tasks flagged for CEO review still go to In review when an assignee selects Completed.
-
-The completion visibility follow-up passed 22 focused checks, the production build, TypeScript, and a Chrome session that exercised member status menus, bulk completion, completed-task visibility, and CEO review. No additional migration is required.
+Validation covers direct completion of legacy flagged tasks, explicit review submission, CEO completion, direct completion while a review is pending, mixed bulk paths, required-work checks, and visible separate UI choices. Run `npm run test:task-completion` along with the existing task/workspace and HTTP workflow suites. Browser verification exercises both buttons and both status choices using temporary member and CEO accounts.

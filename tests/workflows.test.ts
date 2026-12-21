@@ -147,10 +147,14 @@ test("Connected role workflows and server-side authorization", async (t) => {
         409,
       );
     });
-    await t.test("employee cannot mark own delivery accepted", async () => {
-      current = await ok("member", "tasks", { ...current, status: "Done" });
-      assert.equal(current.status, "In review");
-    });
+    await t.test(
+      "employee can complete directly without CEO acceptance",
+      async () => {
+        current = await ok("member", "tasks", { ...current, status: "Done" });
+        assert.equal(current.status, "Done");
+        assert.equal(current.reviewOutcome, "Completed");
+      },
+    );
     await t.test("task discussion reaches manager", async () => {
       await ok("member", "comments", {
         taskId,

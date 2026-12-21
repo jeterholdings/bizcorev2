@@ -251,17 +251,21 @@ test("Shared tasks, breakdowns, review, notifications, history, and archive resp
       },
     );
     await t.test(
-      "Done submits work for review without allowing self approval",
+      "completion and explicit review submission are different choices",
       async () => {
         assert.equal(
           submissionStatus("Done", defaultStatusOptions, marketing, task),
-          "In review",
+          "Done",
         );
         task = (await call(marketing, "tasks", {
           ...task,
           status: "Done",
         })) as Task;
-        assert.equal(task.status, "In review");
+        assert.equal(task.status, "Done");
+        task = (await call(marketing, "tasks", {
+          ...task,
+          status: "In review",
+        })) as Task;
         await rejects(
           call(marketing, "task-review", {
             id: task.id,

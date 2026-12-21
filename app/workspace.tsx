@@ -5,6 +5,7 @@ import { TaskCollaboration, TaskStatusSettings } from "./task-collaboration";
 import {
   taskAssignees,
   taskStatusLabel,
+  taskStatusOptionLabel,
   canAcceptTask,
   defaultStatusOptions,
   submissionStatus,
@@ -1225,13 +1226,7 @@ function WorkspaceApp({
                   >
                     {workflowOptions.map((option) => (
                       <option key={option.name} value={option.name}>
-                        {taskStatusLabel(option.name)}
-                        {option.state === "Done" &&
-                        t.requiresReview &&
-                        t.status !== "Done" &&
-                        !(t.status === "In review" && canAcceptTask(u, t))
-                          ? " — submit for CEO review"
-                          : ""}
+                        {taskStatusOptionLabel(option)}
                       </option>
                     ))}
                   </select>
@@ -3319,13 +3314,17 @@ function WorkspaceApp({
                     disabled={busy}
                     onClick={() =>
                       save(
-                        "tasks",
-                        { ...activeTask, status: "Done" },
-                        "Delivery accepted",
+                        "task-review",
+                        {
+                          id: activeTask.id,
+                          version: activeTask.version,
+                          outcome: "Accepted",
+                        },
+                        "Task completed after CEO review",
                       )
                     }
                   >
-                    Accept delivery
+                    Complete task
                   </button>
                 )}
               <button
@@ -3579,9 +3578,6 @@ function FormContent({
               )?.[0] ?? center)
           : center),
     ),
-    [requiresReview, setRequiresReview] = useState(
-      (item as Task)?.requiresReview ?? false,
-    ),
     [approvalSource, setApprovalSource] = useState(""),
     [approvalKind, setApprovalKind] = useState(requestKind ?? "Approval"),
     [selectedRole, setSelectedRole] = useState(
@@ -3665,9 +3661,7 @@ function FormContent({
     if (item) b.id = item.id;
     if (kind === "task") {
       b.version = t?.version;
-      b.requiresReview = taskManager
-        ? requiresReview
-        : (t?.requiresReview ?? false);
+
       b.assigneeIds =
         t && !taskManager
           ? taskAssignees(t)
@@ -3681,7 +3675,7 @@ function FormContent({
         String(b.status),
         data.taskStatusOptions ?? defaultStatusOptions,
         u,
-        t ? { ...t, requiresReview } : undefined,
+        t,
       );
       if (!t && sourceProcess)
         Object.assign(b, {
@@ -3917,13 +3911,7 @@ function FormContent({
                 {(data.taskStatusOptions ?? defaultStatusOptions).map(
                   (option) => (
                     <option key={option.name} value={option.name}>
-                      {taskStatusLabel(option.name)}
-                      {option.state === "Done" &&
-                      requiresReview &&
-                      t?.status !== "Done" &&
-                      !(t?.status === "In review" && canAcceptTask(u, t))
-                        ? " — submit for CEO review"
-                        : ""}
+                      {taskStatusOptionLabel(option)}
                     </option>
                   ),
                 )}
@@ -3948,24 +3936,9 @@ function FormContent({
               rows={2}
             />
           </Input>
-          {taskManager && (
-            <label className="inline-check">
-              <input
-                type="checkbox"
-                checked={requiresReview}
-                disabled={
-                  !!t &&
-                  (["Done", "Cancelled"].includes(t.status) ||
-                    (t.status === "In review" && t.reviewerId !== u.id))
-                }
-                onChange={(event) => setRequiresReview(event.target.checked)}
-              />{" "}
-              Requires CEO review
-            </label>
-          )}
           <Input
             label="Delivery link (optional)"
-            hint="You can complete this task without a link. Only flagged tasks require CEO review."
+            hint="A link is optional. Choose Completed to finish now, or submit to the CEO for review."
           >
             <input
               type="url"

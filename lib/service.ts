@@ -17,7 +17,6 @@ import { taskMutation } from "./task-mutations";
 import {
   taskAssignees,
   statusOptions,
-  canAcceptTask,
   submissionStatus,
   taskReviewSettings,
   taskItems,
@@ -979,21 +978,6 @@ export async function mutate(
       review.reviewerId = currentBusiness().ownerId!;
     }
     if (
-      status === "Done" &&
-      review.requiresReview &&
-      existing?.status !== "Done"
-    ) {
-      requireThat(
-        existing && existing.status === "In review",
-        "Submit the task for review before completion",
-      );
-      requireThat(
-        canAcceptTask(u, { ...existing!, ...review }) &&
-          canAction(u, c, "approve"),
-        "Only the CEO can accept this task",
-      );
-    }
-    if (
       ["In review", "Done"].includes(status) &&
       (existing?.processSteps ?? []).some((step) => !step.done)
     )
@@ -1126,7 +1110,7 @@ export async function mutate(
       statusLabel,
       reviewOutcome:
         status === "Done"
-          ? review.requiresReview
+          ? existing?.status === "Done" && existing.reviewOutcome === "Accepted"
             ? "Accepted"
             : "Completed"
           : status === "In review"
