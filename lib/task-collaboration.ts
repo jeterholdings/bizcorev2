@@ -2,6 +2,9 @@ import { taskStatuses, type Actor, isExecutive } from "./config";
 import { HttpError } from "./errors";
 
 export type StatusOption = { name: string; state: string; color?: string };
+/** Keep the stable Done API state while using a discoverable completion label. */
+export const taskStatusLabel = (name: string) =>
+  name === "Done" ? "Completed" : name;
 export type TaskItem = {
   id: string;
   title: string;

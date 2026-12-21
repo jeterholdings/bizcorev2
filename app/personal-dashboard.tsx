@@ -1,4 +1,5 @@
 "use client";
+import { taskStatusLabel } from "../lib/task-collaboration";
 import { formatDateText } from "../lib/date-format";
 import { DateInput } from "./date-input";
 import { useState, useEffect, useRef } from "react";
@@ -366,21 +367,23 @@ export function PersonalDashboard({
     })),
   ];
   const textFor = (row: CardRow, key: string) =>
-    key === "title"
-      ? row.title
-      : key === "assignee"
-        ? row.assigneeIds.map(name).join(", ")
-        : key === "hours"
-          ? `${row.hours.toFixed(1)}h`
-          : key === "amount"
-            ? `$${row.amount.toFixed(2)}`
-            : key === "tags"
-              ? row.tags?.join(", ") || "—"
-              : key.startsWith("custom:")
-                ? formatDateText(row.customValues?.[key.slice(7)] ?? "—")
-                : formatDateText(
-                    (row as unknown as Record<string, unknown>)[key] ?? "—",
-                  ).slice(0, 500);
+    key === "status"
+      ? taskStatusLabel(row.status)
+      : key === "title"
+        ? row.title
+        : key === "assignee"
+          ? row.assigneeIds.map(name).join(", ")
+          : key === "hours"
+            ? `${row.hours.toFixed(1)}h`
+            : key === "amount"
+              ? `$${row.amount.toFixed(2)}`
+              : key === "tags"
+                ? row.tags?.join(", ") || "—"
+                : key.startsWith("custom:")
+                  ? formatDateText(row.customValues?.[key.slice(7)] ?? "—")
+                  : formatDateText(
+                      (row as unknown as Record<string, unknown>)[key] ?? "—",
+                    ).slice(0, 500);
   const table = (entry: DashboardCard, rows: CardRow[]) => {
     const columns = entry.columns?.length
       ? entry.columns
@@ -443,7 +446,7 @@ export function PersonalDashboard({
                       </button>
                     ) : key === "status" ? (
                       <span className="dashboard-status-pill">
-                        {row.status}
+                        {taskStatusLabel(row.status)}
                       </span>
                     ) : (
                       textFor(row, key)
@@ -494,7 +497,9 @@ export function PersonalDashboard({
               <span className="status-dot" />
               {row.title}
             </button>
-            <span className="dashboard-status-pill">{row.status}</span>
+            <span className="dashboard-status-pill">
+              {taskStatusLabel(row.status)}
+            </span>
           </li>
         ))}
       </ul>

@@ -27,9 +27,10 @@ test("Member completion and CEO review controls show the two completion paths", 
       configurable: true,
     });
   }
-  const { render, screen, fireEvent, cleanup } =
+  const { render, screen, fireEvent, cleanup, within, waitFor } =
     await import("@testing-library/react");
   const { TaskCollaboration } = await import("../app/task-collaboration");
+  const { TaskWorkspace } = await import("../app/task-workspace");
   const { ExecutiveAttention } = await import("../app/executive-attention");
   const data = navigationWorkspace("TEAM_MEMBER", "Technology");
   const task = {
@@ -119,6 +120,63 @@ test("Member completion and CEO review controls show the two completion paths", 
     );
     fireEvent.click(screen.getByRole("button", { name: "Review task" }));
     assert.equal(opened, task.id);
+    cleanup();
+    const finished = {
+      ...task,
+      id: "finished",
+      title: "Finished task",
+      status: "Done",
+      statusLabel: "Done",
+    };
+    render(
+      createElement(TaskWorkspace, {
+        data: { ...data, tasks: [task, finished] },
+        tasks: [task, finished],
+        center: "Technology",
+        personal: true,
+        busy: false,
+        save,
+        openTask: () => {},
+        newTask: () => {},
+      }),
+    );
+    const status = screen.getByRole("combobox", {
+      name: `Status for ${task.title}`,
+    });
+    assert.equal(
+      (
+        within(status).getByRole("option", {
+          name: "Completed",
+        }) as HTMLOptionElement
+      ).value,
+      "Done",
+    );
+    assert.equal(
+      screen.queryByRole("button", { name: "Finished task" }) === null,
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show completed" }));
+    assert.ok(screen.getByRole("button", { name: "Finished task" }));
+    const finishedStatus = screen.getByRole("combobox", {
+      name: "Status for Finished task",
+    }) as HTMLSelectElement;
+    assert.equal(finishedStatus.value, "Done");
+    assert.equal(finishedStatus.selectedOptions[0].textContent, "Completed");
+    fireEvent.click(screen.getByLabelText(`Select ${task.title}`));
+    const bulk = screen.getByRole("combobox", { name: "Bulk status" });
+    assert.equal(
+      (
+        within(bulk).getByRole("option", {
+          name: "Completed",
+        }) as HTMLOptionElement
+      ).value,
+      "Done",
+    );
+    const before = calls.length;
+    fireEvent.change(bulk, { target: { value: "Done" } });
+    await waitFor(() => assert.equal(calls.length, before + 1));
+    assert.equal(calls[before].action, "tasks-bulk");
+    assert.deepEqual(calls[before].body.patch, { status: "Done" });
   } finally {
     cleanup();
     await new Promise((resolve) => setTimeout(resolve, 0));

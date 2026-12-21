@@ -11,7 +11,7 @@ import type { Actor } from "./config";
 import { centers, canCenter, financeAccess } from "./config";
 import { HttpError } from "./errors";
 import type { Workspace } from "./types";
-import { taskAssignees } from "./task-collaboration";
+import { taskAssignees, taskStatusLabel } from "./task-collaboration";
 export type DashboardCard = {
   id: string;
   title: string;
@@ -670,13 +670,15 @@ export function chartGroupLabel(
   card: DashboardCard,
   names: (id: string) => string,
 ) {
-  return card.groupBy === "assignee"
-    ? row.assigneeIds.map(names).join(", ") || "Unassigned"
-    : card.groupBy === "dueDate" || card.groupBy === "createdAt"
-      ? formatDate(row[card.groupBy], "Unscheduled")
-      : card.groupBy === "tags"
-        ? row.tags?.join(", ") || "Untagged"
-        : String(row[card.groupBy] ?? "None");
+  return card.groupBy === "status"
+    ? taskStatusLabel(row.status)
+    : card.groupBy === "assignee"
+      ? row.assigneeIds.map(names).join(", ") || "Unassigned"
+      : card.groupBy === "dueDate" || card.groupBy === "createdAt"
+        ? formatDate(row[card.groupBy], "Unscheduled")
+        : card.groupBy === "tags"
+          ? row.tags?.join(", ") || "Untagged"
+          : String(row[card.groupBy] ?? "None");
 }
 export function chartGroups(
   rows: CardRow[],
