@@ -1,3 +1,4 @@
+import { formatDate } from "./date-format";
 import {
   validateTaskViews,
   validateFilters,
@@ -672,7 +673,7 @@ export function chartGroupLabel(
   return card.groupBy === "assignee"
     ? row.assigneeIds.map(names).join(", ") || "Unassigned"
     : card.groupBy === "dueDate" || card.groupBy === "createdAt"
-      ? String(row[card.groupBy] ?? "Unscheduled").slice(0, 10)
+      ? formatDate(row[card.groupBy], "Unscheduled")
       : card.groupBy === "tags"
         ? row.tags?.join(", ") || "Untagged"
         : String(row[card.groupBy] ?? "None");

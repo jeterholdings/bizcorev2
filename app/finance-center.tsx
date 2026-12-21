@@ -1,4 +1,6 @@
 "use client";
+import { formatDateText } from "../lib/date-format";
+import { DateInput } from "./date-input";
 import { usePageHeroActions } from "./page-hero";
 import { canAction } from "@/lib/config";
 import { useState } from "react";
@@ -124,7 +126,7 @@ export function FinanceCenter({
         <div className="toolbar">
           <label>
             Period{" "}
-            <input
+            <DateInput
               type="month"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
@@ -235,9 +237,9 @@ export function FinanceCenter({
                     {r.status} ·{" "}
                     {r.fields.direction || r.fields.kind || "Spending plan"} ·{" "}
                     {money(Math.round(Number(r.fields.amount || 0) * 100))} ·{" "}
-                    {r.fields.period ||
-                      r.fields.date ||
-                      r.dueDate?.slice(0, 10)}
+                    {formatDateText(
+                      r.fields.period || r.fields.date || r.dueDate,
+                    )}
                   </p>
                   <p>
                     {r.fields.counterparty} {r.fields.reference}
@@ -267,7 +269,7 @@ export function FinanceCenter({
                     <p>
                       {r.fields.account} ·{" "}
                       {r.fields.reconciledOn
-                        ? `Reconciled ${r.fields.reconciledOn} · ${r.fields.statementReference}`
+                        ? `Reconciled ${formatDateText(r.fields.reconciledOn)} · ${r.fields.statementReference}`
                         : "Not reconciled"}
                     </p>
                   )}

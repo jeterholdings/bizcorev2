@@ -1,4 +1,6 @@
 "use client";
+import { DateInput } from "./date-input";
+import { formatDate, formatDateText, formatDateTime } from "../lib/date-format";
 import { useState } from "react";
 import type { Task, Workspace } from "../lib/types";
 import { canTask, isExecutive, manages, taskStatuses } from "../lib/config";
@@ -87,7 +89,7 @@ export function TaskCollaboration({
               }
             />
             {dated && (
-              <input
+              <DateInput
                 type="date"
                 aria-label={`Date for milestone ${index + 1}`}
                 value={item.dueDate}
@@ -298,7 +300,7 @@ export function TaskCollaboration({
             <b>{entry.action}</b>
             <small>
               {name(entry.actorId)} ·{" "}
-              {new Date(entry.createdAt).toLocaleString()}
+              {formatDateTime(new Date(entry.createdAt))}
             </small>
             <HistoryDetails details={entry.details} personName={name} />
           </article>
@@ -341,13 +343,13 @@ function HistoryDetails({
             field === "assigneeIds"
               ? personName(String(item))
               : item && typeof item === "object" && "title" in item
-                ? `${item.title}${item.done ? " (complete)" : " (open)"}${item.dueDate ? ` · ${item.dueDate}` : ""}`
+                ? `${item.title}${item.done ? " (complete)" : " (open)"}${item.dueDate ? ` · ${formatDate(item.dueDate)}` : ""}`
                 : String(item),
           )
           .join(", ") || "None"
       );
-    if (field === "dueDate") return String(value).slice(0, 10);
-    return String(value);
+    if (field === "dueDate") return formatDate(String(value));
+    return formatDateText(value);
   };
   try {
     const value = JSON.parse(details);

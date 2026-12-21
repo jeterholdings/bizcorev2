@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "./date-input";
 import { useState, type FormEvent } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
 import { canCenter, isExecutive, manages } from "@/lib/config";
@@ -167,7 +168,7 @@ export function OperationsRecordEditor({
           </label>
           <label>
             {issue ? "Response target date" : "Target date"}
-            <input
+            <DateInput
               name="dueDate"
               type="date"
               required={project}
@@ -222,7 +223,7 @@ export function OperationsRecordEditor({
                 <div className="form-grid">
                   <label>
                     Milestone {index + 1} date
-                    <input
+                    <DateInput
                       type="date"
                       value={item.dueDate}
                       onChange={(event) =>
@@ -393,7 +394,7 @@ export function OperationsRecordEditor({
             </label>
             <label>
               Next review
-              <input
+              <DateInput
                 type="date"
                 name="field:reviewOn"
                 defaultValue={String(fields.reviewOn ?? "").slice(0, 10)}

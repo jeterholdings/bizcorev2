@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "../lib/date-format";
 import { useState, useEffect, useRef } from "react";
 import { usePageHeroActions } from "./page-hero";
 import type { Workspace } from "../lib/types";
@@ -136,9 +137,7 @@ export function TaskIntegrationSettings({
         <div className="connection-row" key={key.id}>
           <span>
             {key.label} ·{" "}
-            {key.revokedAt
-              ? "Revoked"
-              : `Expires ${key.expiresAt.slice(0, 10)}`}
+            {key.revokedAt ? "Revoked" : `Expires ${formatDate(key.expiresAt)}`}
           </span>
           {!key.revokedAt && (
             <button

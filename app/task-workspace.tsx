@@ -1,4 +1,11 @@
 "use client";
+import { DateInput } from "./date-input";
+import {
+  formatDateText,
+  formatDate,
+  formatMonth,
+  formatDateTime,
+} from "../lib/date-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
@@ -230,6 +237,7 @@ export function TaskWorkspace({
     ...config.fields.map((field) => ({
       id: `custom:${field.id}`,
       name: field.name,
+      type: field.type,
       options: ["dropdown", "labels"].includes(field.type)
         ? field.options.map((option) => ({ id: option, name: option }))
         : undefined,
@@ -264,17 +272,12 @@ export function TaskWorkspace({
     if (field === "dependencies")
       return String(task.dependencyIds?.length ?? 0);
     if (["dueDate", "startDate", "createdAt", "updatedAt"].includes(field))
-      return value
-        ? new Date(String(value)).toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "short",
-          })
-        : "—";
+      return value ? formatDate(new Date(String(value))) : "—";
     if (field === "estimatedHours" || field === "trackedTime")
       return `${Number(value ?? 0).toFixed(field === "trackedTime" ? 1 : 0)}h`;
     if (typeof value === "boolean") return value ? "✓" : "—";
     if (Array.isArray(value)) return value.join(", ") || "—";
-    return value == null || value === "" ? "—" : String(value);
+    return value == null || value === "" ? "—" : formatDateText(value);
   };
   const updateTask = async (task: Task, field: string, value: FieldValue) => {
     let result;
@@ -490,7 +493,7 @@ export function TaskWorkspace({
       );
     if (["dueDate", "startDate"].includes(field))
       return (
-        <input
+        <DateInput
           className="task-inline-input"
           type="date"
           aria-label={`${columnName(field)} for ${task.title}`}
@@ -949,7 +952,7 @@ export function TaskWorkspace({
                 </option>
               ))}
           </select>
-          <input
+          <DateInput
             type="date"
             aria-label="Bulk due date"
             disabled={busy}
@@ -1114,13 +1117,7 @@ export function TaskWorkspace({
         {(view.layout === "Calendar" || view.layout === "Timeline") && (
           <>
             <div className="task-calendar-toolbar">
-              <b>
-                {monthStart.toLocaleDateString("en-GB", {
-                  month: "long",
-                  year: "numeric",
-                  timeZone: "UTC",
-                })}
-              </b>
+              <b>{formatMonth(monthStart)}</b>
               <div className="row">
                 <button
                   className="icon-button"
@@ -1353,14 +1350,7 @@ export function TaskWorkspace({
                       {person(entry.actorId)} · {entry.action}
                     </small>
                   </span>
-                  <time>
-                    {new Date(entry.createdAt).toLocaleString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </time>
+                  <time>{formatDateTime(new Date(entry.createdAt))}</time>
                 </button>
               ))}
           </div>

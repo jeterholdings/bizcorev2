@@ -1,4 +1,5 @@
 "use client";
+import { formatDate, formatDateText, formatDateTime } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
@@ -118,14 +119,9 @@ export function PeopleWorkflows({
                     {data.users.find((u) => u.id === a.userId)?.name}
                   </strong>
                   <p>
-                    {new Date(a.startedAt).toLocaleString("en-GB", {
-                      timeZone: "Africa/Lagos",
-                    })}{" "}
-                    ·{" "}
+                    {formatDateTime(new Date(a.startedAt))} ·{" "}
                     {a.endedAt
-                      ? new Date(a.endedAt).toLocaleString("en-GB", {
-                          timeZone: "Africa/Lagos",
-                        })
+                      ? formatDateTime(new Date(a.endedAt))
                       : "Clocked in"}
                   </p>
                 </article>
@@ -136,10 +132,10 @@ export function PeopleWorkflows({
                 <p>
                   {hiring
                     ? `${r.fields.stage || r.status} · ${r.fields.position || r.fields.department || ""}`
-                    : `${data.users.find((u) => u.id === r.fields.employeeId)?.name ?? "Account unavailable"} · ${r.fields.start} – ${r.fields.end} · ${r.status}`}
+                    : `${data.users.find((u) => u.id === r.fields.employeeId)?.name ?? "Account unavailable"} · ${formatDate(String(r.fields.start ?? ""))} – ${formatDate(String(r.fields.end ?? ""))} · ${r.status}`}
                 </p>
                 {r.fields.interviewOn && (
-                  <p>Interview: {r.fields.interviewOn}</p>
+                  <p>Interview: {formatDateText(r.fields.interviewOn)}</p>
                 )}
                 {r.fields.offer && <p>Offer: {r.fields.offer}</p>}
                 <button onClick={() => open(r)}>Open record</button>

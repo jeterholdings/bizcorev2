@@ -1,14 +1,9 @@
 "use client";
+import { formatDateTime } from "../lib/date-format";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
 import type { AtdView, AtdPerson } from "@/lib/atd-types";
 const when = (v: string | null | undefined) =>
-  v
-    ? new Date(v).toLocaleString("en-GB", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Africa/Lagos",
-      })
-    : "Not yet checked";
+  v ? formatDateTime(new Date(v)) : "Not yet checked";
 export function AtdConsole({
   businessId,
   mode = "dashboard",

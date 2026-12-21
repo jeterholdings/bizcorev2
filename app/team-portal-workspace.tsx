@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "./date-input";
 import { useState, useEffect, type FormEvent } from "react";
 import {
   useOperations,
@@ -574,7 +575,7 @@ function PortalActivities({
               >
                 <label className="field">
                   Send at (your local time)
-                  <input type="datetime-local" name="at" required />
+                  <DateInput type="datetime-local" name="at" required />
                 </label>
                 <button disabled={state.busy}>
                   Schedule approved campaign

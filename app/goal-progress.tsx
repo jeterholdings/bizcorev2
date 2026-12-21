@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "../lib/date-format";
 import type { FormEvent } from "react";
 import type { WorkRecord } from "@/lib/types";
 import { goalValues } from "@/lib/executive";
@@ -44,7 +45,7 @@ export function GoalProgress({
         </div>
         <div>
           <dt>Target date</dt>
-          <dd>{record.dueDate?.slice(0, 10) || "Not set"}</dd>
+          <dd>{formatDate(record.dueDate)}</dd>
         </div>
         <div>
           <dt>Status</dt>
