@@ -1,6 +1,10 @@
-import { taskStatuses, type Actor, isExecutive } from "./config";
+import { taskStatuses, type Actor, isExecutive, canAction } from "./config";
 import { HttpError } from "./errors";
 
+export const taskStatusLimit = 100;
+export const canManageTaskStatuses = (actor: Actor) =>
+  (isExecutive(actor) || actor.role === "OPERATIONS_MANAGER") &&
+  canAction(actor, "Operations", "administer");
 export type StatusOption = { name: string; state: string; color?: string };
 /** Keep the stable Done API state while using a discoverable completion label. */
 export const taskStatusLabel = (name: string) =>
@@ -30,8 +34,8 @@ export function statusOptions(value: unknown): StatusOption[] {
     : defaultStatusOptions;
 }
 export function validateStatusOptions(value: unknown): StatusOption[] {
-  if (!Array.isArray(value) || !value.length || value.length > 30)
-    throw new HttpError(400, "Choose 1–30 task statuses");
+  if (!Array.isArray(value) || !value.length || value.length > taskStatusLimit)
+    throw new HttpError(400, `Choose 1–${taskStatusLimit} task statuses`);
   const result = value.map((item) => {
     if (
       !item ||
@@ -58,7 +62,7 @@ export function validateStatusOptions(value: unknown): StatusOption[] {
     if (!result.some((item) => item.state === state))
       throw new HttpError(
         400,
-        "Keep a status for new work, work in progress, review, and accepted delivery",
+        "Keep a status for new work, active work, optional CEO review, and completion",
       );
   // Canonical names retain their meaning in integrations and approval checks.
   if (

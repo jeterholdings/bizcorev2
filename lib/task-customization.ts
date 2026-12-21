@@ -204,7 +204,7 @@ export function validateFilters(value: unknown): FilterSet {
         id: str(rule.id),
         field: str(rule.field),
         operator: rule.operator as FilterRule["operator"],
-        value: str(rule.value, 500),
+        value: str(rule.value, 6500),
       };
     }),
   };
@@ -539,8 +539,10 @@ export function matchesRules(
       return (
         value == null || value === "" || (Array.isArray(value) && !value.length)
       );
-    if (r.operator === "is") return values.some((v) => parts.includes(v));
-    if (r.operator === "isNot") return !values.some((v) => parts.includes(v));
+    if (r.operator === "is")
+      return values.some((v) => v === r.value || parts.includes(v));
+    if (r.operator === "isNot")
+      return !values.some((v) => v === r.value || parts.includes(v));
     if (r.operator === "contains")
       return values.some((v) =>
         v.toLowerCase().includes(r.value.toLowerCase()),

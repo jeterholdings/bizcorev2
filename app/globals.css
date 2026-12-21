@@ -7144,3 +7144,84 @@ select[multiple] {
   background: var(--mint);
   color: var(--green);
 }
+
+/* Custom status editor: names, categories, colors and keyboard ordering. */
+.task-status-editor > summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.task-status-editor > p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.task-status-editor > small {
+  display: block;
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.task-status-editor .task-status-row {
+  display: grid;
+  grid-template-columns: 32px minmax(80px, 1fr) 30px 30px auto;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  align-items: center;
+}
+.task-status-editor .task-status-row input[type="color"] {
+  grid-column: 1;
+  grid-row: 1;
+  width: 32px;
+  height: 32px;
+  min-width: 0;
+  max-width: 32px;
+  padding: 2px;
+  flex: none;
+}
+.task-status-editor .task-status-row input:not([type="color"]) {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+}
+.task-status-editor .task-status-row select {
+  grid-column: 1/5;
+  grid-row: 2;
+  min-width: 0;
+  width: 100%;
+  font-size: 11px;
+}
+.task-status-editor .status-usage {
+  grid-column: 5;
+  grid-row: 2;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.task-status-editor .task-status-row button {
+  padding: 5px;
+  min-height: 30px;
+  font-size: 11px;
+}
+.task-status-editor .task-status-row button:nth-of-type(1) {
+  grid-column: 3;
+  grid-row: 1;
+}
+.task-status-editor .task-status-row button:nth-of-type(2) {
+  grid-column: 4;
+  grid-row: 1;
+}
+.task-status-editor .task-status-row button:nth-of-type(3) {
+  grid-column: 5;
+  grid-row: 1;
+}
+.task-status-editor form > small {
+  display: block;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
