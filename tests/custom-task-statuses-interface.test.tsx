@@ -53,13 +53,23 @@ test("Statuses toolbar opens an editor that adds, colors, orders and validates c
     fireEvent.click(screen.getByRole("button", { name: "Statuses" }));
     const panel = within(screen.getByRole("dialog", { name: "Task statuses" }));
     fireEvent.click(panel.getByRole("button", { name: "Add status" }));
+    assert.equal(
+      document.activeElement?.getAttribute("aria-label"),
+      "Status name 7",
+    );
     fireEvent.change(panel.getByLabelText("Status name 7"), {
       target: { value: "Testing" },
     });
     fireEvent.change(panel.getByLabelText("Status color 7"), {
       target: { value: "#123abc" },
     });
-    fireEvent.click(panel.getByRole("button", { name: "Move Testing up" }));
+    const move = panel.getByRole("button", { name: "Move Testing up" });
+    move.focus();
+    fireEvent.click(move);
+    assert.equal(
+      document.activeElement?.getAttribute("aria-label"),
+      "Move Testing up",
+    );
     fireEvent.click(panel.getByRole("button", { name: "Save statuses" }));
     await waitFor(() => assert.equal(writes.length, 1));
     assert.equal(writes[0].action, "task-statuses");

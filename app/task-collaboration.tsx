@@ -1,7 +1,7 @@
 "use client";
 import { DateInput } from "./date-input";
 import { formatDate, formatDateText, formatDateTime } from "../lib/date-format";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import type { Task, Workspace } from "../lib/types";
 import { canTask, isExecutive, manages, taskStatuses } from "../lib/config";
 import {
@@ -433,6 +433,9 @@ export function TaskStatusSettings({
   save: Save;
   expanded?: boolean;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusNewStatus = useRef(false);
+  const newStatusId = useRef(0);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const used = [...data.tasks, ...(data.archivedTasks ?? [])];
@@ -442,7 +445,7 @@ export function TaskStatusSettings({
         (task.statusLabel || task.status) === (option.original ?? option.name),
     ).length;
   const [options, setOptions] = useState<
-    (StatusOption & { original?: string })[]
+    (StatusOption & { original?: string; localId?: number })[]
   >(
     (data.taskStatusOptions ?? defaultStatusOptions).map((option) => ({
       ...option,
@@ -450,6 +453,16 @@ export function TaskStatusSettings({
       name: option.name === "Done" ? "Completed" : option.name,
     })),
   );
+  useEffect(() => {
+    if (focusNewStatus.current) {
+      focusNewStatus.current = false;
+      formRef.current
+        ?.querySelector<HTMLInputElement>(
+          `input[aria-label="Status name ${options.length}"]`,
+        )
+        ?.focus();
+    }
+  }, [options.length]);
   if (!canManageTaskStatuses(data.user)) return null;
   const move = (index: number, direction: number) => {
     const next = [...options],
@@ -477,6 +490,7 @@ export function TaskStatusSettings({
       )}
       {saved && <p role="status">Statuses saved</p>}
       <form
+        ref={formRef}
         onChange={() => {
           setSaved(false);
           setError("");
@@ -514,8 +528,33 @@ export function TaskStatusSettings({
           }
         }}
       >
+        <button
+          type="button"
+          disabled={busy || options.length >= taskStatusLimit}
+          onClick={() => {
+            focusNewStatus.current = true;
+            setOptions([
+              ...options,
+              {
+                name: "",
+                state: "In progress",
+                color: "#087e72",
+                localId: newStatusId.current++,
+              },
+            ]);
+          }}
+        >
+          Add status
+        </button>
         {options.map((option, index) => (
-          <div className="task-status-row" key={index}>
+          <div
+            className="task-status-row"
+            key={
+              option.original
+                ? `saved:${option.original}`
+                : `new:${option.localId}`
+            }
+          >
             <input
               type="color"
               aria-label={`Status color ${index + 1}`}
@@ -601,18 +640,6 @@ export function TaskStatusSettings({
             </button>
           </div>
         ))}
-        <button
-          type="button"
-          disabled={busy || options.length >= taskStatusLimit}
-          onClick={() =>
-            setOptions([
-              ...options,
-              { name: "", state: "In progress", color: "#087e72" },
-            ])
-          }
-        >
-          Add status
-        </button>{" "}
         <button className="primary" disabled={busy}>
           Save statuses
         </button>
