@@ -1,4 +1,6 @@
 "use client";
+import { DateInput } from "./date-input";
+import { formatDateText, formatDate, formatDateTime } from "../lib/date-format";
 import { TaskCollaboration, TaskStatusSettings } from "./task-collaboration";
 import {
   taskAssignees,
@@ -116,22 +118,8 @@ const initials = (s: string) =>
     .join("")
     .toUpperCase();
 const dateLabel = (d: string | null | undefined) =>
-  d
-    ? new Date(d).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "Africa/Lagos",
-      })
-    : "No date set";
-const timeLabel = (d: string) =>
-  new Date(d).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Africa/Lagos",
-  });
+  d ? formatDate(new Date(d)) : "No date set";
+const timeLabel = (d: string) => formatDateTime(new Date(d));
 function taskMatchesStatus(task: Task, filter: string) {
   const open = !["Done", "Cancelled"].includes(task.status);
   if (filter.startsWith("label:"))
@@ -251,6 +239,7 @@ function download(name: string, rows: Record<string, unknown>[]) {
   const keys = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
   const quote = (s: unknown) => {
     let v = typeof s === "object" ? JSON.stringify(s) : String(s ?? "");
+    v = formatDateText(v);
     if (/^[=+@\-]/.test(v)) v = "'" + v;
     return '"' + v.replaceAll('"', '""') + '"';
   };
@@ -1950,7 +1939,7 @@ function WorkspaceApp({
                           {!attendanceEnabled
                             ? "Review your priorities and assigned work."
                             : clock
-                              ? `Started ${new Date(clock.startedAt).toLocaleString()}`
+                              ? `Started ${formatDateTime(new Date(clock.startedAt))}`
                               : "Clock in here, then choose what you’re working on."}
                         </p>
                       </div>
@@ -2335,10 +2324,10 @@ function WorkspaceApp({
                           .filter((a) => a.userId === profile.id)
                           .map((a) => (
                             <tr key={a.id}>
-                              <td>{new Date(a.startedAt).toLocaleString()}</td>
+                              <td>{formatDateTime(new Date(a.startedAt))}</td>
                               <td>
                                 {a.endedAt
-                                  ? new Date(a.endedAt).toLocaleString()
+                                  ? formatDateTime(new Date(a.endedAt))
                                   : "Clocked in"}
                               </td>
                               <td>
@@ -2505,7 +2494,7 @@ function WorkspaceApp({
                   </div>
                 </div>
                 <Input label="Month">
-                  <input
+                  <DateInput
                     type="month"
                     value={month}
                     onChange={(e) => setMonth(e.target.value)}
@@ -2900,7 +2889,7 @@ function WorkspaceApp({
                                     (f) => f.key === key,
                                   )?.type === "user"
                                     ? personName(String(v))
-                                    : String(v)
+                                    : formatDateText(v)
                                   ).slice(0, 90)}
                                 </b>
                               </span>
@@ -3887,7 +3876,7 @@ function FormContent({
           {(!t || taskManager) && businessSelect(t?.businessId)}
           <div className="form-grid">
             <Input label="Target date">
-              <input
+              <DateInput
                 type="date"
                 name="dueDate"
                 defaultValue={dateValue(t?.dueDate)}
@@ -4012,7 +4001,7 @@ function FormContent({
                 {userSelect("ownerId", r?.ownerId)}
               </Input>
               <Input label="Target date">
-                <input
+                <DateInput
                   type="date"
                   name="dueDate"
                   defaultValue={dateValue(r?.dueDate ?? draft?.dueDate)}
@@ -4181,7 +4170,7 @@ function FormContent({
                       rows={4}
                     />
                   ) : (
-                    <input
+                    <DateInput
                       type={f.type ?? "text"}
                       name={`field:${f.key}`}
                       defaultValue={recordFields[f.key] ?? ""}

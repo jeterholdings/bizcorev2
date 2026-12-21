@@ -1,4 +1,5 @@
 "use client";
+import { formatDateText } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 import { canAction, scopeAllows } from "@/lib/config";
 import { useState } from "react";
@@ -240,7 +241,7 @@ export function FunctionRecords({
                           (data.users.find((u) => u.id === v)?.name ??
                           "Unavailable account")
                         ) : (
-                          String(v)
+                          formatDateText(v)
                         )}
                       </dd>
                     </div>

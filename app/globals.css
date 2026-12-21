@@ -7103,3 +7103,44 @@ select[multiple] {
   background: #ffffffb3;
   font-size: 11px;
 }
+
+/* Explicit US date text with a retained native calendar picker. */
+.us-date-control {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  gap: 4px;
+}
+.us-date-control > input:first-child {
+  min-width: 0;
+  width: 100%;
+  padding-right: 32px;
+}
+.us-date-control > .date-picker-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  padding: 0;
+  border: 0;
+}
+.us-date-control > .date-picker-button {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.us-date-control > .date-picker-button:hover {
+  background: var(--mint);
+  color: var(--green);
+}

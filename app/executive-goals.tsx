@@ -1,4 +1,6 @@
 "use client";
+import { formatDate } from "../lib/date-format";
+import { DateInput } from "./date-input";
 import { usePageHeroActions } from "./page-hero";
 import { useState, type FormEvent } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
@@ -216,7 +218,7 @@ export function ExecutiveGoals({
                   <div>
                     <dt>Target date</dt>
                     <dd className={late(record) ? "danger" : ""}>
-                      {day(record.dueDate) || "Not set"}
+                      {formatDate(record.dueDate)}
                     </dd>
                   </div>
                   <div>
@@ -396,7 +398,7 @@ function GoalForm({
           </label>
           <label>
             Target date
-            <input
+            <DateInput
               name="dueDate"
               type="date"
               required
