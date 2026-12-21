@@ -48,6 +48,7 @@ import {
 } from "../lib/task-customization";
 import {
   taskAssignees,
+  canManageTaskStatuses,
   taskStatusLabel,
   taskStatusOptionLabel,
   defaultStatusOptions,
@@ -388,7 +389,7 @@ export function TaskWorkspace({
     const values = new Map<string, Task[]>();
     if (view.groupBy === "none") values.set("All tasks", visible);
     else {
-      if (view.groupBy === "status" && view.showEmpty)
+      if (view.groupBy === "status")
         for (const option of statuses)
           if (view.showClosed || !["Done", "Cancelled"].includes(option.state))
             values.set(option.name, []);
@@ -444,13 +445,20 @@ export function TaskWorkspace({
           aria-label={`Status for ${task.title}`}
           value={task.statusLabel || task.status}
           disabled={busy || archived}
-          onChange={(e) => void updateTask(task, "status", e.target.value)}
+          onChange={(e) =>
+            e.target.value === "__manage-statuses"
+              ? setPanel("Task statuses")
+              : void updateTask(task, "status", e.target.value)
+          }
         >
           {statuses.map((option) => (
             <option key={option.name} value={option.name}>
               {taskStatusOptionLabel(option)}
             </option>
           ))}
+          {canManageTaskStatuses(data.user) && (
+            <option value="__manage-statuses">+ Add / manage statuses</option>
+          )}
         </select>
       );
     if (field === "priority")
@@ -868,6 +876,12 @@ export function TaskWorkspace({
             <Columns3 size={14} />
             Fields
           </button>
+          {canManageTaskStatuses(data.user) && (
+            <button onClick={() => setPanel("Task statuses")}>
+              <Settings2 size={14} />
+              Statuses
+            </button>
+          )}
           <button onClick={() => setPanel("Customize")}>
             <SlidersHorizontal size={14} />
             Customize
@@ -1565,13 +1579,21 @@ export function TaskWorkspace({
                     Manage custom fields
                   </button>
                 )}
-                <TaskStatusSettings
-                  key={data.taskStatusVersion}
-                  data={data}
-                  busy={busy}
-                  save={save}
-                />
+                {canManageTaskStatuses(data.user) && (
+                  <button onClick={() => setPanel("Task statuses")}>
+                    Manage task statuses
+                  </button>
+                )}
               </>
+            )}
+            {panel === "Task statuses" && (
+              <TaskStatusSettings
+                key={data.taskStatusVersion}
+                expanded
+                data={data}
+                busy={busy}
+                save={save}
+              />
             )}
             {panel === "Filters" && (
               <FilterBuilder
@@ -1847,15 +1869,17 @@ export function TaskWorkspace({
             )}
             <div className="drawer-footer">
               <button onClick={() => setPanel(null)}>Close</button>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={async () => {
-                  if (await saveViews()) setPanel(null);
-                }}
-              >
-                Save view
-              </button>
+              {panel !== "Task statuses" && (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await saveViews()) setPanel(null);
+                  }}
+                >
+                  Save view
+                </button>
+              )}
             </div>
           </div>
         </SidePanel>

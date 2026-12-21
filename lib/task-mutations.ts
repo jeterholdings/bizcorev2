@@ -13,6 +13,7 @@ import { canTask, canAction, isExecutive, manages } from "./config";
 import { HttpError } from "./errors";
 import {
   taskAssignees,
+  canManageTaskStatuses,
   taskItems,
   statusOptions,
   validateStatusOptions,
@@ -25,10 +26,10 @@ export async function taskMutation(
 ) {
   const selected = businessId();
   if (action === "task-statuses") {
-    if (!isExecutive(u))
+    if (!canManageTaskStatuses(u))
       throw new HttpError(
         403,
-        "Only executives can configure workspace task statuses",
+        "Only the business owner or an authorized operations administrator can manage shared task statuses",
       );
     if (!Number.isInteger(Number(b.version)) || Number(b.version) < 1)
       throw new HttpError(400, "A valid task status version is required");
@@ -56,7 +57,7 @@ export async function taskMutation(
     }
     return db.$transaction(async (tx) => {
       const used = await tx.task.findMany({
-        where: { businessId: selected, archived: false },
+        where: { businessId: selected },
         select: { status: true, statusLabel: true },
       });
       if (
@@ -89,7 +90,7 @@ export async function taskMutation(
         );
       // Rename from each task's original label so swapping names cannot cascade updates.
       const renameTasks = await tx.task.findMany({
-        where: { businessId: selected, archived: false },
+        where: { businessId: selected },
         select: { id: true, status: true, statusLabel: true },
       });
       for (const task of renameTasks) {

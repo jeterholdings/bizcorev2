@@ -1,11 +1,14 @@
 "use client";
 import { DateInput } from "./date-input";
 import { formatDate, formatDateText, formatDateTime } from "../lib/date-format";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import type { Task, Workspace } from "../lib/types";
 import { canTask, isExecutive, manages, taskStatuses } from "../lib/config";
 import {
   canAcceptTask,
+  canManageTaskStatuses,
+  validateStatusOptions,
+  taskStatusLimit,
   defaultStatusOptions,
   taskAssignees,
   taskStatusLabel,
@@ -423,57 +426,139 @@ export function TaskStatusSettings({
   data,
   busy,
   save,
+  expanded = false,
 }: {
   data: Workspace;
   busy: boolean;
   save: Save;
+  expanded?: boolean;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusNewStatus = useRef(false);
+  const newStatusId = useRef(0);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const used = [...data.tasks, ...(data.archivedTasks ?? [])];
+  const usage = (option: StatusOption & { original?: string }) =>
+    used.filter(
+      (task) =>
+        (task.statusLabel || task.status) === (option.original ?? option.name),
+    ).length;
   const [options, setOptions] = useState<
-    (StatusOption & { original?: string })[]
+    (StatusOption & { original?: string; localId?: number })[]
   >(
     (data.taskStatusOptions ?? defaultStatusOptions).map((option) => ({
       ...option,
       original: option.name,
+      name: option.name === "Done" ? "Completed" : option.name,
     })),
   );
-  if (!isExecutive(data.user)) return null;
+  useEffect(() => {
+    if (focusNewStatus.current) {
+      focusNewStatus.current = false;
+      formRef.current
+        ?.querySelector<HTMLInputElement>(
+          `input[aria-label="Status name ${options.length}"]`,
+        )
+        ?.focus();
+    }
+  }, [options.length]);
+  if (!canManageTaskStatuses(data.user)) return null;
+  const move = (index: number, direction: number) => {
+    const next = [...options],
+      target = index + direction;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setOptions(next);
+    setSaved(false);
+  };
   return (
-    <details className="panel padded">
+    <details open={expanded} className="panel padded task-status-editor">
       <summary>Manage task statuses</summary>
       <p>
-        Rename statuses or add workflow steps. Tasks flagged for CEO review need
-        acceptance. Move existing tasks before removing a status.
+        Add your own stages, such as Testing or Waiting on client. Choose a
+        category and color, then arrange the order.
       </p>
+      <small>
+        {options.length} of {taskStatusLimit} statuses · Shared with this
+        business
+      </small>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {saved && <p role="status">Statuses saved</p>}
       <form
-        onSubmit={(event) => {
+        ref={formRef}
+        onChange={() => {
+          setSaved(false);
+          setError("");
+        }}
+        onSubmit={async (event) => {
           event.preventDefault();
-          return void save(
-            "task-statuses",
-            {
-              version: data.taskStatusVersion,
-              options: options.map(({ name, state, color }) => ({
-                name,
-                state,
-                ...(color ? { color } : {}),
-              })),
-              renames: Object.fromEntries(
-                options
-                  .filter(
-                    (option) =>
-                      option.original && option.original !== option.name.trim(),
-                  )
-                  .map((option) => [option.original, option.name.trim()]),
-              ),
-            },
-            "Task statuses updated",
-          );
+          setError("");
+          setSaved(false);
+          try {
+            const checked = validateStatusOptions(options);
+            const result = await save(
+              "task-statuses",
+              {
+                version: data.taskStatusVersion,
+                options: checked,
+                renames: Object.fromEntries(
+                  options
+                    .filter(
+                      (option) =>
+                        option.original &&
+                        option.original !== option.name.trim(),
+                    )
+                    .map((option) => [option.original, option.name.trim()]),
+                ),
+              },
+              "Task statuses updated",
+            );
+            if (result) setSaved(true);
+            else
+              setError(
+                "Could not save statuses. Refresh and check statuses already in use.",
+              );
+          } catch (reason) {
+            setError((reason as Error).message);
+          }
         }}
       >
+        <button
+          type="button"
+          disabled={busy || options.length >= taskStatusLimit}
+          onClick={() => {
+            focusNewStatus.current = true;
+            setOptions([
+              ...options,
+              {
+                name: "",
+                state: "In progress",
+                color: "#087e72",
+                localId: newStatusId.current++,
+              },
+            ]);
+          }}
+        >
+          Add status
+        </button>
         {options.map((option, index) => (
-          <div className="task-status-row" key={index}>
+          <div
+            className="task-status-row"
+            key={
+              option.original
+                ? `saved:${option.original}`
+                : `new:${option.localId}`
+            }
+          >
             <input
               type="color"
               aria-label={`Status color ${index + 1}`}
+              disabled={busy}
               value={option.color ?? "#087e72"}
               onChange={(event) =>
                 setOptions(
@@ -487,6 +572,7 @@ export function TaskStatusSettings({
               aria-label={`Status name ${index + 1}`}
               required
               maxLength={60}
+              disabled={busy}
               value={option.name}
               onChange={(event) =>
                 setOptions(
@@ -498,6 +584,12 @@ export function TaskStatusSettings({
             />
             <select
               aria-label={`Workflow stage ${index + 1}`}
+              disabled={busy || usage(option) > 0}
+              title={
+                usage(option)
+                  ? "Move tasks before changing this category"
+                  : "Status category"
+              }
               value={option.state}
               onChange={(event) =>
                 setOptions(
@@ -513,25 +605,48 @@ export function TaskStatusSettings({
                 </option>
               ))}
             </select>
+            <span className="status-usage">{usage(option)} tasks</span>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => setOptions(options.filter((_, i) => i !== index))}
+              aria-label={`Move ${option.name || "new status"} up`}
+              disabled={busy || index === 0}
+              onClick={() => move(index, -1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${option.name || "new status"} down`}
+              disabled={busy || index === options.length - 1}
+              onClick={() => move(index, 1)}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              disabled={busy || usage(option) > 0}
+              title={
+                usage(option)
+                  ? "Move tasks before removing this status"
+                  : "Remove status"
+              }
+              aria-label={`Remove ${option.name || "new status"}`}
+              onClick={() => {
+                setOptions(options.filter((_, i) => i !== index));
+                setSaved(false);
+              }}
             >
               Remove
             </button>
           </div>
         ))}
-        <button
-          type="button"
-          disabled={busy || options.length >= 30}
-          onClick={() =>
-            setOptions([...options, { name: "", state: "In progress" }])
-          }
-        >
-          Add status
-        </button>{" "}
-        <button disabled={busy}>Save statuses</button>
+        <button className="primary" disabled={busy}>
+          Save statuses
+        </button>
+        <small>
+          Completed always finishes a task. CEO review happens only when
+          explicitly selected.
+        </small>
       </form>
     </details>
   );
