@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
@@ -184,7 +185,7 @@ export function OperationsWorkDelivery({
                 <p>{record.description}</p>
                 <p>
                   {person(record.ownerId)} · Target:{" "}
-                  {record.dueDate?.slice(0, 10) || "Not set"}
+                  {formatDate(record.dueDate)}
                 </p>
                 {view === "Projects" && (
                   <>
@@ -203,7 +204,9 @@ export function OperationsWorkDelivery({
                             <span>
                               {item.done ? "✓" : "○"} {item.title}
                             </span>
-                            {item.dueDate && <small>{item.dueDate}</small>}
+                            {item.dueDate && (
+                              <small>{formatDate(item.dueDate)}</small>
+                            )}
                             {item.dependsOn && (
                               <small>
                                 After:{" "}

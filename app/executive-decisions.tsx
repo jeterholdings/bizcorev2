@@ -1,4 +1,5 @@
 "use client";
+import { formatDate, formatDateTime } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Approval, Workspace, WorkRecord } from "@/lib/types";
@@ -206,9 +207,7 @@ export function ExecutiveDecisions({
                 </p>
                 <small>
                   {item.approval ? "Requested" : "Updated"}{" "}
-                  {new Date(item.date).toLocaleDateString(undefined, {
-                    dateStyle: "medium",
-                  })}
+                  {formatDate(new Date(item.date))}
                 </small>
                 <div className="row">
                   {source && (
@@ -247,7 +246,7 @@ export function ExecutiveDecisions({
                     {item.approval.decidedAt && (
                       <small>
                         Decided{" "}
-                        {new Date(item.approval.decidedAt).toLocaleString()}
+                        {formatDateTime(new Date(item.approval.decidedAt))}
                       </small>
                     )}
                   </div>

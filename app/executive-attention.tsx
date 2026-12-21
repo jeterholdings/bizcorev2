@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "../lib/date-format";
 import type { Approval, Workspace } from "@/lib/types";
 import { executiveDecisions, isGoal } from "@/lib/executive";
 export function ExecutiveAttention({
@@ -80,7 +81,7 @@ export function ExecutiveAttention({
             <div>
               <b>{item.title}</b>
               <small>
-                Goal past its target date · {item.dueDate?.slice(0, 10)}
+                Goal past its target date · {formatDate(item.dueDate)}
               </small>
             </div>
             <button onClick={() => goal(item.id)}>Review goal</button>

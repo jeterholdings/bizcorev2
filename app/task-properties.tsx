@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "./date-input";
 import { useState } from "react";
 import {
   X,
@@ -131,7 +132,7 @@ export function CustomFieldInput({
       />
     );
   return (
-    <input
+    <DateInput
       {...common}
       type={
         ["number", "currency"].includes(field.type)
@@ -223,7 +224,7 @@ export function TaskProperties({
           <label>
             <CalendarDays size={13} />
             Start date
-            <input
+            <DateInput
               aria-label="Task start date"
               disabled={busy || task.archived}
               type="date"

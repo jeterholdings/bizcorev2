@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 import { useState } from "react";
 import type { Workspace, WorkRecord } from "@/lib/types";
@@ -143,7 +144,7 @@ export function OperationsIssues({
                 {data.users.find((person) => person.id === record.ownerId)
                   ?.name ?? "Former team member"}{" "}
                 · Next review:{" "}
-                {String(record.fields.reviewOn ?? "Not set").slice(0, 10)}
+                {formatDate(String(record.fields.reviewOn ?? ""))}
               </p>
               <p>
                 <strong>Response:</strong> {record.fields.mitigation}

@@ -1,4 +1,6 @@
 "use client";
+import { dateEntryText, formatDate, parseDateEntry } from "../lib/date-format";
+import { DateInput } from "./date-input";
 import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
@@ -95,7 +97,7 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
       <div className="padded">
         <label className="field">
           Month
-          <input
+          <DateInput
             type="month"
             value={month}
             onChange={(e) => {
@@ -116,7 +118,7 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
               <tbody>
                 {occurrences.map((item) => (
                   <tr key={item.id}>
-                    <td>{item.day}</td>
+                    <td>{formatDate(item.day)}</td>
                     <td>{item.title}</td>
                     <td>
                       <button
@@ -147,7 +149,7 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
               <div className="row between" key={item.id}>
                 <button onClick={() => setEditor(item)}>{item.title}</button>
                 <small>
-                  {item.frequency} · Starts {item.startsOn}
+                  {item.frequency} · Starts {formatDate(item.startsOn)}
                 </small>
               </div>
             ))}
@@ -185,7 +187,7 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
                     )
                   }
                 />
-                {event.title} · {event.startsOn}
+                {event.title} · {formatDate(event.startsOn)}
               </label>
             ))}
             <button
@@ -229,7 +231,7 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
             </label>
             <label className="field">
               Starts on
-              <input
+              <DateInput
                 name="startsOn"
                 type="date"
                 defaultValue={entry?.startsOn ?? `${month}-01`}
@@ -238,7 +240,7 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
             </label>
             <label className="field">
               Ends on
-              <input
+              <DateInput
                 name="endsOn"
                 type="date"
                 defaultValue={entry?.endsOn ?? ""}
@@ -330,14 +332,19 @@ export function BacklogImport({ data, save, busy, error }: Props) {
       if (new Set(values.map((row) => row.reference)).size !== values.length)
         throw new Error("Assignment references must be unique within the file");
       setRows(
-        values.map((row) => ({
-          reference: row.reference,
-          title: row.title,
-          sourceOwner: row.owner || "Unconfirmed",
-          sourceStatus: row.status || "Verify",
-          description: row.description || "",
-          dueDate: row.due_date || "",
-        })),
+        values.map((row) => {
+          const dueDate = parseDateEntry(dateEntryText(row.due_date || ""));
+          if (dueDate === null)
+            throw new Error("Use MM/DD/YYYY for a valid due date");
+          return {
+            reference: row.reference,
+            title: row.title,
+            sourceOwner: row.owner || "Unconfirmed",
+            sourceStatus: row.status || "Verify",
+            description: row.description || "",
+            dueDate,
+          };
+        }),
       );
       setAssignees({});
       setSource(file.name);
@@ -395,7 +402,7 @@ export function BacklogImport({ data, save, busy, error }: Props) {
       </label>
       <p>
         CSV columns are reference, title, owner, status, description, and
-        due_date. Use YYYY-MM-DD for a due date.
+        due_date. Use MM/DD/YYYY for a due date.
       </p>
       <div className="table-wrap">
         <table>
