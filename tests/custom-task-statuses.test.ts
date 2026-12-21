@@ -90,6 +90,23 @@ test("Custom statuses extend the defaults, validate colors and names, and retain
       center: "Operations",
       centerPermissions: { Operations: { administer: false } },
     }),
+    true,
+  );
+  assert.equal(
+    canManageTaskStatuses({
+      id: "member",
+      role: "TEAM_MEMBER",
+      center: "Technology",
+    }),
+    true,
+  );
+  assert.equal(
+    canManageTaskStatuses({
+      id: "inactive",
+      role: "TEAM_MEMBER",
+      center: "Technology",
+      active: false,
+    }),
     false,
   );
 });
@@ -150,8 +167,12 @@ test("Shared custom statuses persist, apply to member tasks, and safely rename a
       { name: "Waiting on client", state: "Blocked", color: "#abcdef" },
       { name: "Released", state: "Done", color: "#087e72" },
     ];
-    await reject(call(member, "task-statuses", { version: 1, options }), 403);
-    await call(owner, "task-statuses", { version: 1, options });
+    await call(member, "task-statuses", { version: 1, options });
+    await reject(call(owner, "task-statuses", { version: 1, options }), 409);
+    await reject(
+      call(member, "task-statuses", { version: 1, options }, businesses[1]),
+      403,
+    );
     options = [
       options[6],
       ...options.filter((option) => option.name !== "Testing"),
@@ -219,12 +240,45 @@ test("Shared custom statuses persist, apply to member tasks, and safely rename a
       }),
       409,
     );
+    await reject(
+      call(member, "task-statuses", {
+        version: 4,
+        options: options.filter((option) => option.name !== "Quality check"),
+      }),
+      409,
+    );
     await reject(call(owner, "task-statuses", { version: 3, options }), 409);
     assert.equal(
       (await db.business.findUniqueOrThrow({ where: { id: businesses[1] } }))
         .taskStatusVersion,
       1,
     );
+    options = [
+      ...options.filter(
+        (option) =>
+          option.name !== "Waiting on client" &&
+          option.name !== "Quality check",
+      ),
+      { name: "Waiting for feedback", state: "Blocked", color: "#fedcba" },
+      { name: "Quality check", state: "In progress", color: "#ff0000" },
+    ];
+    await call(member, "task-statuses", {
+      version: 4,
+      options,
+      renames: { "Waiting on client": "Waiting for feedback" },
+    });
+    const changed = await db.business.findUniqueOrThrow({
+      where: { id: businesses[0] },
+    });
+    assert.equal(changed.taskStatusVersion, 5);
+    assert.equal(
+      (changed.taskStatusOptions as StatusOption[]).at(-1)?.color,
+      "#ff0000",
+    );
+    options = options.filter(
+      (option) => option.name !== "Waiting for feedback",
+    );
+    await call(member, "task-statuses", { version: 5, options });
     await db.business.update({
       where: { id: businesses[0] },
       data: {
@@ -233,7 +287,14 @@ test("Shared custom statuses persist, apply to member tasks, and safely rename a
         },
       },
     });
-    await reject(call(ops, "task-statuses", { version: 4, options }), 403);
+    await call(ops, "task-statuses", { version: 6, options });
+    await db.businessMembership.update({
+      where: {
+        businessId_userId: { businessId: businesses[0], userId: member.id },
+      },
+      data: { active: false },
+    });
+    await reject(call(member, "task-statuses", { version: 7, options }), 403);
   } finally {
     await db.notification.deleteMany({
       where: { businessId: { in: businesses } },

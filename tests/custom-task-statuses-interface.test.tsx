@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { navigationWorkspace } from "./fixtures/navigation-workspace";
 import type { StatusOption } from "../lib/task-collaboration";
 
-test("Statuses toolbar opens an editor that adds, colors, orders and validates custom stages", async () => {
+test("Team members can open the status editor and add, color, order and validate custom stages", async () => {
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost",
   });
@@ -31,14 +31,14 @@ test("Statuses toolbar opens an editor that adds, colors, orders and validates c
   const { render, screen, fireEvent, within, cleanup, waitFor } =
     await import("@testing-library/react");
   const { TaskWorkspace } = await import("../app/task-workspace");
-  const data = navigationWorkspace("OPERATIONS_MANAGER", "Operations");
+  const data = navigationWorkspace("TEAM_MEMBER", "Technology");
   data.taskStatusVersion = 1;
   const writes: { action: string; body: Record<string, unknown> }[] = [];
   try {
     render(
       createElement(TaskWorkspace, {
         data,
-        center: "Operations",
+        center: "Technology",
         tasks: [data.tasks[0]],
         personal: false,
         busy: false,

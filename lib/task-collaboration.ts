@@ -1,10 +1,11 @@
-import { taskStatuses, type Actor, isExecutive, canAction } from "./config";
+import { taskStatuses, type Actor, isExecutive } from "./config";
 import { HttpError } from "./errors";
 
 export const taskStatusLimit = 100;
-export const canManageTaskStatuses = (actor: Actor) =>
-  (isExecutive(actor) || actor.role === "OPERATIONS_MANAGER") &&
-  canAction(actor, "Operations", "administer");
+// Shared status management is available to every active workspace member.
+// The server separately verifies membership in the selected business.
+export const canManageTaskStatuses = (actor: Actor & { active?: boolean }) =>
+  !!actor.id && actor.active !== false;
 export type StatusOption = { name: string; state: string; color?: string };
 /** Keep the stable Done API state while using a discoverable completion label. */
 export const taskStatusLabel = (name: string) =>
