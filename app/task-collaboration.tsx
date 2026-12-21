@@ -9,6 +9,7 @@ import {
   submissionStatus,
   defaultStatusOptions,
   taskAssignees,
+  taskStatusLabel,
   type TaskItem,
   type StatusOption,
 } from "../lib/task-collaboration";
@@ -380,6 +381,7 @@ function HistoryDetails({
           )
           .join(", ") || "None"
       );
+    if (field === "statusLabel") return taskStatusLabel(String(value));
     if (field === "requiresReview") return value ? "Yes" : "No";
     if (field === "reviewerId") return personName(String(value));
     if (field === "dueDate") return formatDate(String(value));
@@ -505,7 +507,9 @@ export function TaskStatusSettings({
               }
             >
               {taskStatuses.map((state) => (
-                <option key={state}>{state}</option>
+                <option key={state} value={state}>
+                  {taskStatusLabel(state)}
+                </option>
               ))}
             </select>
             <button

@@ -180,7 +180,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       within(dialog).getByRole("button", { name: "Accept delivery" }),
     );
     await waitFor(() =>
-      assert.ok(within(screen.getByRole("dialog")).getByText("Done")),
+      assert.ok(within(screen.getByRole("dialog")).getByText("Completed")),
     );
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {

@@ -48,6 +48,7 @@ import {
 } from "../lib/task-customization";
 import {
   taskAssignees,
+  taskStatusLabel,
   defaultStatusOptions,
   submissionStatus,
 } from "../lib/task-collaboration";
@@ -200,7 +201,7 @@ export function TaskWorkspace({
       name: "Status",
       options: statuses.map((option) => ({
         id: option.name,
-        name: option.name,
+        name: taskStatusLabel(option.name),
       })),
     },
     {
@@ -446,7 +447,7 @@ export function TaskWorkspace({
         >
           {statuses.map((option) => (
             <option key={option.name} value={option.name}>
-              {option.name}
+              {taskStatusLabel(option.name)}
               {option.state === "Done" &&
               task.requiresReview &&
               task.status !== "Done" &&
@@ -856,6 +857,14 @@ export function TaskWorkspace({
               <span className="count-badge">{view.filters.rules.length}</span>
             )}
           </button>
+          <button
+            aria-pressed={view.showClosed}
+            className={view.showClosed ? "active" : ""}
+            onClick={() => updateView({ showClosed: !view.showClosed })}
+          >
+            <Check size={14} />
+            {view.showClosed ? "Hide completed" : "Show completed"}
+          </button>
           <button onClick={() => setPanel("Sort & group")}>
             <ArrowUpDown size={14} />
             Sort
@@ -917,13 +926,11 @@ export function TaskWorkspace({
             }}
           >
             <option value="">Set status…</option>
-            {statuses
-              .filter(
-                (option) => option.state !== "Done" || isExecutive(data.user),
-              )
-              .map((option) => (
-                <option key={option.name}>{option.name}</option>
-              ))}
+            {statuses.map((option) => (
+              <option key={option.name} value={option.name}>
+                {taskStatusLabel(option.name)}
+              </option>
+            ))}
           </select>
           <select
             aria-label="Bulk priority"
@@ -1005,7 +1012,7 @@ export function TaskWorkspace({
                       )?.color,
                     }}
                   />
-                  {group}
+                  {view.groupBy === "status" ? taskStatusLabel(group) : group}
                   <small>{rows.length}</small>
                 </button>
               )}
@@ -1056,7 +1063,9 @@ export function TaskWorkspace({
                       )?.color,
                     }}
                   />
-                  <b>{group}</b>
+                  <b>
+                    {view.groupBy === "status" ? taskStatusLabel(group) : group}
+                  </b>
                   <small>{rows.length}</small>
                   <button
                     className="icon-button"
@@ -1266,7 +1275,7 @@ export function TaskWorkspace({
                             }}
                             onClick={() => openTask(task.id)}
                           >
-                            {task.statusLabel || task.status}
+                            {taskStatusLabel(task.statusLabel || task.status)}
                           </button>
                         </div>
                       </div>

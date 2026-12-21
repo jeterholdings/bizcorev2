@@ -4,6 +4,7 @@ import { formatDateText, formatDate, formatDateTime } from "../lib/date-format";
 import { TaskCollaboration, TaskStatusSettings } from "./task-collaboration";
 import {
   taskAssignees,
+  taskStatusLabel,
   canAcceptTask,
   defaultStatusOptions,
   submissionStatus,
@@ -146,7 +147,7 @@ const overdue = (t: Task) =>
 function Badge({ value }: { value: string }) {
   return (
     <span className={`badge ${value.toLowerCase().replaceAll(" ", "-")}`}>
-      {value}
+      {taskStatusLabel(value)}
     </span>
   );
 }
@@ -1224,7 +1225,7 @@ function WorkspaceApp({
                   >
                     {workflowOptions.map((option) => (
                       <option key={option.name} value={option.name}>
-                        {option.name}
+                        {taskStatusLabel(option.name)}
                         {option.state === "Done" &&
                         t.requiresReview &&
                         t.status !== "Done" &&
@@ -3916,7 +3917,7 @@ function FormContent({
                 {(data.taskStatusOptions ?? defaultStatusOptions).map(
                   (option) => (
                     <option key={option.name} value={option.name}>
-                      {option.name}
+                      {taskStatusLabel(option.name)}
                       {option.state === "Done" &&
                       requiresReview &&
                       t?.status !== "Done" &&
