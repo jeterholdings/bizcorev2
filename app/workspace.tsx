@@ -5,7 +5,6 @@ import { TaskCollaboration, TaskStatusSettings } from "./task-collaboration";
 import {
   taskAssignees,
   taskStatusLabel,
-  taskStatusOptionLabel,
   canAcceptTask,
   defaultStatusOptions,
   submissionStatus,
@@ -23,6 +22,7 @@ import {
   useRegisteredHeroActions,
   heroDescription,
 } from "./page-hero";
+import { TaskStatusPicker } from "./task-status";
 import { TaskWorkspace } from "./task-workspace";
 import { TaskProperties } from "./task-properties";
 import { PeopleWorkflows } from "./people-workflows";
@@ -541,7 +541,35 @@ function WorkspaceApp({
         setPersonalWork(false);
       } else await reload();
       setToast(message);
-      setDialog(null);
+      if (action === "task-statuses") {
+        const renamed = result.editedTask as
+          | {
+              id: string;
+              previousVersion: number;
+              version: number;
+              statusLabel: string;
+            }
+          | undefined;
+        if (renamed)
+          setDialog((current) => {
+            const task =
+              current?.kind === "task"
+                ? (current.item as Task | undefined)
+                : undefined;
+            return task &&
+              task.id === renamed.id &&
+              task.version === renamed.previousVersion
+              ? {
+                  ...current!,
+                  item: {
+                    ...task,
+                    version: renamed.version,
+                    statusLabel: renamed.statusLabel,
+                  },
+                }
+              : current;
+          });
+      } else setDialog(null);
       return result;
     } catch (e) {
       setError((e as Error).message);
@@ -1198,8 +1226,11 @@ function WorkspaceApp({
                   </div>
                 </td>
                 <td>
-                  <select
+                  <TaskStatusPicker
                     aria-label={`Status for ${t.title}`}
+                    data={data!}
+                    busy={busy}
+                    save={save}
                     value={t.statusLabel || t.status}
                     disabled={
                       busy ||
@@ -1208,13 +1239,13 @@ function WorkspaceApp({
                     }
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
-                    onChange={(e) =>
+                    onChange={(status) =>
                       save(
                         "tasks",
                         {
                           ...t,
                           status: submissionStatus(
-                            e.target.value,
+                            status,
                             workflowOptions,
                             u,
                             t,
@@ -1223,13 +1254,7 @@ function WorkspaceApp({
                         "Task status updated",
                       )
                     }
-                  >
-                    {workflowOptions.map((option) => (
-                      <option key={option.name} value={option.name}>
-                        {taskStatusOptionLabel(option)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </td>
                 <td className={overdue(t) ? "danger" : ""}>
                   {dateLabel(t.dueDate)}
@@ -3655,6 +3680,7 @@ function FormContent({
     </Input>
   );
   async function submit(e: FormEvent<HTMLFormElement>) {
+    if (e.target !== e.currentTarget) return;
     e.preventDefault();
     const form = new FormData(e.currentTarget),
       b: Record<string, unknown> = Object.fromEntries(form);
@@ -3897,8 +3923,12 @@ function FormContent({
               />
             </Input>
             <Input label="Status">
-              <select
+              <TaskStatusPicker
                 name="status"
+                data={data}
+                busy={busy}
+                save={onSave}
+                editingTaskId={t?.id}
                 defaultValue={
                   t?.statusLabel ||
                   t?.status ||
@@ -3907,15 +3937,7 @@ function FormContent({
                   )?.name ||
                   "To do"
                 }
-              >
-                {(data.taskStatusOptions ?? defaultStatusOptions).map(
-                  (option) => (
-                    <option key={option.name} value={option.name}>
-                      {taskStatusOptionLabel(option)}
-                    </option>
-                  ),
-                )}
-              </select>
+              />
             </Input>
             <Input label="Priority">
               <select

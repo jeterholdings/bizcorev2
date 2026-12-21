@@ -2,6 +2,7 @@
 import { taskStatusLabel } from "../lib/task-collaboration";
 import { formatDateText } from "../lib/date-format";
 import { DateInput } from "./date-input";
+import { TaskStatusPicker } from "./task-status";
 import { useState, useEffect, useRef } from "react";
 import type { Workspace } from "../lib/types";
 import { financeAccess, availableCenters } from "../lib/config";
@@ -384,6 +385,32 @@ export function PersonalDashboard({
                   : formatDateText(
                       (row as unknown as Record<string, unknown>)[key] ?? "—",
                     ).slice(0, 500);
+  const rowStatus = (row: CardRow) => {
+    const task =
+      row.type === "task"
+        ? data.tasks.find((item) => item.id === row.id)
+        : undefined;
+    return task ? (
+      <TaskStatusPicker
+        data={data}
+        busy={busy}
+        save={save}
+        value={task.statusLabel || task.status}
+        disabled={task.archived}
+        aria-label={`Status for ${task.title}`}
+        className="task-inline-select status-select"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        onChange={(status) =>
+          void save("tasks", { ...task, status }, "Task status updated")
+        }
+      />
+    ) : (
+      <span className="dashboard-status-pill">
+        {taskStatusLabel(row.status)}
+      </span>
+    );
+  };
   const table = (entry: DashboardCard, rows: CardRow[]) => {
     const columns = entry.columns?.length
       ? entry.columns
@@ -427,9 +454,16 @@ export function PersonalDashboard({
                 key={`${row.type}-${row.id}`}
                 aria-label={`Open ${row.title}`}
                 tabIndex={0}
-                onClick={() => openRow(row)}
+                onClick={(event) => {
+                  if (event.currentTarget.contains(event.target as Node))
+                    openRow(row);
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") openRow(row);
+                  if (
+                    e.key === "Enter" &&
+                    e.currentTarget.contains(e.target as Node)
+                  )
+                    openRow(row);
                 }}
               >
                 {columns.map((key) => (
@@ -445,9 +479,7 @@ export function PersonalDashboard({
                         {row.title}
                       </button>
                     ) : key === "status" ? (
-                      <span className="dashboard-status-pill">
-                        {taskStatusLabel(row.status)}
-                      </span>
+                      rowStatus(row)
                     ) : (
                       textFor(row, key)
                     )}
@@ -497,9 +529,7 @@ export function PersonalDashboard({
               <span className="status-dot" />
               {row.title}
             </button>
-            <span className="dashboard-status-pill">
-              {taskStatusLabel(row.status)}
-            </span>
+            {rowStatus(row)}
           </li>
         ))}
       </ul>

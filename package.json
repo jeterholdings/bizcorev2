@@ -45,7 +45,7 @@
     "test:customization": "node --import tsx --test tests/workspace-customization.test.ts tests/workspace-customization-interface.test.tsx",
     "test:dates": "node --import tsx --test tests/date-format.test.ts tests/date-input-interface.test.tsx",
     "test:task-completion": "node --import tsx --test tests/task-completion.test.ts tests/task-completion-interface.test.tsx",
-    "test:custom-statuses": "node --import tsx --test tests/custom-task-statuses.test.ts tests/custom-task-statuses-interface.test.tsx"
+    "test:custom-statuses": "node --import tsx --test tests/custom-task-statuses.test.ts tests/custom-task-statuses-interface.test.tsx tests/task-status-picker-interface.test.tsx"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
