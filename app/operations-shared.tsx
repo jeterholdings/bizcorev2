@@ -1,13 +1,9 @@
 "use client";
+import { formatDateTime } from "../lib/date-format";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 export const formatDate = (v: string | null | undefined) =>
-  v
-    ? new Date(v).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : "Not available";
+  v ? formatDateTime(new Date(v)) : "Not available";
 export const currency = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     cents / 100,

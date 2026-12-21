@@ -1,4 +1,6 @@
 "use client";
+import { formatDateText, formatDate } from "../lib/date-format";
+import { DateInput } from "./date-input";
 import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
@@ -161,7 +163,7 @@ export function RecordLinks({
               {item.title}
             </button>
             <small>
-              {item.status} · {item.dueDate?.slice(0, 10) ?? "No target date"}
+              {item.status} · {formatDate(item.dueDate, "No target date")}
             </small>
           </div>
           {item.module === "Content Studio" && <ContentPreview record={item} />}
@@ -383,7 +385,7 @@ export function ContentPlanner({
             </button>
             <label className="field">
               Week of{" "}
-              <input
+              <DateInput
                 type="date"
                 value={week}
                 onChange={(event) => {
@@ -404,7 +406,7 @@ export function ContentPlanner({
         ) : (
           <label className="field">
             Month{" "}
-            <input
+            <DateInput
               type="month"
               value={month}
               onChange={(event) => {
@@ -460,7 +462,8 @@ export function ContentPlanner({
           <div>
             <strong>{plan.title}</strong>
             <p>
-              {plan.fields.start} – {plan.fields.end} · {plan.status}
+              {formatDate(String(plan.fields.start ?? ""))} –{" "}
+              {formatDate(String(plan.fields.end ?? ""))} · {plan.status}
             </p>
           </div>
           <div className="row">
@@ -505,9 +508,7 @@ export function ContentPlanner({
               <>
                 <div className="row between">
                   <span>
-                    {view === "Week"
-                      ? `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`
-                      : Number(date.slice(8))}
+                    {view === "Week" ? formatDate(date) : Number(date.slice(8))}
                   </span>
                   {mayAddToPlan &&
                     (!plan ||
@@ -570,13 +571,13 @@ export function ContentPlanner({
             </div>
             <small>
               {r.fields.platforms || r.fields.channel || "Channel pending"} ·{" "}
-              {String(
+              {formatDateText(
                 r.fields.scheduledAt ||
                   r.fields.plannedOn ||
                   r.fields.plannedAt ||
                   r.dueDate ||
                   "Unscheduled",
-              ).slice(0, 10)}
+              )}
             </small>
             {r.fields.pillar && (
               <p>
@@ -667,7 +668,11 @@ export function ContentPlanner({
               <>
                 <label className="field">
                   Scheduled publication time
-                  <input type="datetime-local" name="scheduledAt" required />
+                  <DateInput
+                    type="datetime-local"
+                    name="scheduledAt"
+                    required
+                  />
                 </label>
                 <label className="field">
                   Provider scheduling reference
@@ -678,7 +683,11 @@ export function ContentPlanner({
               <>
                 <label className="field">
                   Actual publication time
-                  <input type="datetime-local" name="publishedAt" required />
+                  <DateInput
+                    type="datetime-local"
+                    name="publishedAt"
+                    required
+                  />
                 </label>
                 <label className="field">
                   Published post URL

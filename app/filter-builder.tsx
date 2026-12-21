@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "./date-input";
 import { Plus, X } from "lucide-react";
 import type { FilterSet, FilterRule } from "../lib/task-customization";
 export function FilterBuilder({
@@ -11,6 +12,7 @@ export function FilterBuilder({
   fields: {
     id: string;
     name: string;
+    type?: string;
     options?: { id: string; name: string }[];
   }[];
 }) {
@@ -95,10 +97,23 @@ export function FilterBuilder({
                   ))}
                 </select>
               ) : (
-                <input
+                <DateInput
+                  type={
+                    field?.type === "date" ||
+                    /(?:Date|On|At)$/.test(rule.field) ||
+                    ["before", "after"].includes(rule.operator)
+                      ? "date"
+                      : "text"
+                  }
                   aria-label={`Filter value ${index + 1}`}
                   value={rule.value}
-                  placeholder="Value"
+                  placeholder={
+                    field?.type === "date" ||
+                    /(?:Date|On|At)$/.test(rule.field) ||
+                    ["before", "after"].includes(rule.operator)
+                      ? "MM/DD/YYYY"
+                      : "Value"
+                  }
                   onChange={(e) => update(rule.id, { value: e.target.value })}
                 />
               ))}

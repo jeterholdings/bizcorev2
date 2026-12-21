@@ -1,4 +1,5 @@
 "use client";
+import { formatDateTime } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
@@ -30,12 +31,7 @@ type Props = {
   startService: (contactId: string) => void;
 };
 const date = (value: string | null) =>
-  value
-    ? new Date(value).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : "No follow-up scheduled";
+  value ? formatDateTime(new Date(value)) : "No follow-up scheduled";
 
 export function CrmWorkspace({
   data,

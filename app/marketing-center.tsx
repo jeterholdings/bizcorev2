@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 import { previousResult } from "@/lib/marketing-results";
 import { moduleEnabled } from "@/lib/workspace-capabilities";
@@ -138,7 +139,7 @@ export function MarketingCenter({
               {r.status} ·{" "}
               {data.users.find((u) => u.id === r.ownerId)?.name ??
                 "Owner unavailable"}
-              {r.dueDate ? ` · Due ${r.dueDate.slice(0, 10)}` : ""}
+              {r.dueDate ? ` · Due ${formatDate(r.dueDate)}` : ""}
             </p>
             {audience ? (
               <>

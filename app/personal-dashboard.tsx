@@ -1,4 +1,6 @@
 "use client";
+import { formatDateText } from "../lib/date-format";
+import { DateInput } from "./date-input";
 import { useState, useEffect, useRef } from "react";
 import type { Workspace } from "../lib/types";
 import { financeAccess, availableCenters } from "../lib/config";
@@ -205,6 +207,7 @@ export function PersonalDashboard({
     ...(data.taskCustomization?.fields ?? []).map((field) => ({
       id: `custom:${field.id}`,
       name: field.name,
+      type: field.type,
     })),
   ];
   const rowsFor = (entry: DashboardCard) =>
@@ -374,10 +377,10 @@ export function PersonalDashboard({
             : key === "tags"
               ? row.tags?.join(", ") || "—"
               : key.startsWith("custom:")
-                ? String(row.customValues?.[key.slice(7)] ?? "—")
-                : String(
+                ? formatDateText(row.customValues?.[key.slice(7)] ?? "—")
+                : formatDateText(
                     (row as unknown as Record<string, unknown>)[key] ?? "—",
-                  ).slice(0, key === "dueDate" ? 10 : 500);
+                  ).slice(0, 500);
   const table = (entry: DashboardCard, rows: CardRow[]) => {
     const columns = entry.columns?.length
       ? entry.columns
@@ -1035,7 +1038,7 @@ export function PersonalDashboard({
                 <div className="date-range-fields">
                   <label>
                     From
-                    <input
+                    <DateInput
                       type="date"
                       aria-label="Dashboard date from"
                       value={dashboard.dateFrom ?? ""}
@@ -1046,7 +1049,7 @@ export function PersonalDashboard({
                   </label>
                   <label>
                     To
-                    <input
+                    <DateInput
                       type="date"
                       aria-label="Dashboard date to"
                       value={dashboard.dateTo ?? ""}
@@ -1599,6 +1602,7 @@ function CardEditor({
     ...(data.taskCustomization?.fields ?? []).map((field) => ({
       id: `custom:${field.id}`,
       name: field.name,
+      type: field.type,
     })),
   ];
   return (
@@ -1991,7 +1995,7 @@ function CardEditor({
           <div className="date-range-fields">
             <label>
               From
-              <input
+              <DateInput
                 type="date"
                 aria-label="Card date from"
                 value={card.dateFrom ?? ""}
@@ -2000,7 +2004,7 @@ function CardEditor({
             </label>
             <label>
               To
-              <input
+              <DateInput
                 type="date"
                 aria-label="Card date to"
                 value={card.dateTo ?? ""}

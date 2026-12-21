@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "./date-input";
 import { useState, type FormEvent } from "react";
 import type { Workspace } from "@/lib/types";
 import type { FinanceView, SourceFinance } from "@/lib/operations-types";
@@ -164,7 +165,7 @@ function Confirmation({
       {type !== "commission.paid" && (
         <label className="field">
           <span>Actual transaction date</span>
-          <input
+          <DateInput
             name="date"
             type="date"
             max={new Date().toISOString().slice(0, 10)}

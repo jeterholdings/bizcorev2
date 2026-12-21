@@ -1,4 +1,6 @@
 "use client";
+import { DateInput } from "./date-input";
+import { formatDateTime } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
 
 import { useState, type FormEvent } from "react";
@@ -450,9 +452,9 @@ export function EmailMarketing({
                       <td>{item.subject}</td>
                       <td>{item.status}</td>
                       <td>
-                        {new Date(
-                          item.sentAt ?? item.scheduledAt,
-                        ).toLocaleString()}
+                        {formatDateTime(
+                          new Date(item.sentAt ?? item.scheduledAt),
+                        )}
                       </td>
                       <td>
                         <button onClick={() => setDelivery(item)}>
@@ -542,7 +544,7 @@ export function EmailMarketing({
             <p>{schedule.fields.audience}</p>
             <label className="field">
               Send at
-              <input type="datetime-local" name="scheduledAt" />
+              <DateInput type="datetime-local" name="scheduledAt" />
             </label>
             <p>
               Leave the date blank to queue delivery now. Unsubscribed
@@ -569,9 +571,9 @@ export function EmailMarketing({
             <p className="preserve">{delivery.body}</p>
             <p>
               {delivery.status} ·{" "}
-              {new Date(
-                delivery.sentAt ?? delivery.scheduledAt,
-              ).toLocaleString()}
+              {formatDateTime(
+                new Date(delivery.sentAt ?? delivery.scheduledAt),
+              )}
             </p>
             {delivery.providerId && (
               <p>Provider reference {delivery.providerId}</p>

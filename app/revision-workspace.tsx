@@ -1,4 +1,6 @@
 "use client";
+import { DateInput } from "./date-input";
+import { formatDate, formatDateTime, formatMonth } from "../lib/date-format";
 import { calendarDays, scheduleOccurrences } from "@/lib/schedule";
 import { CrmWorkspace } from "./crm-workspace";
 import { SidePanel } from "./side-panel";
@@ -46,13 +48,7 @@ const money = (n: number) =>
     n / 100,
   );
 const date = (d: string | null | undefined) =>
-  d
-    ? new Date(d).toLocaleString("en-GB", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Africa/Lagos",
-      })
-    : "Not set";
+  d ? formatDateTime(new Date(d)) : "Not set";
 const inputDate = (d: string | null | undefined) => d?.slice(0, 10) ?? "";
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -682,7 +678,7 @@ export function RevisionWorkspace({
           {data.weeklyReports.map((r) => (
             <article className="weekly-report" key={r.id}>
               <div className="row between">
-                <h3>Week of {inputDate(r.weekStart)}</h3>
+                <h3>Week of {formatDate(r.weekStart)}</h3>
                 <button
                   onClick={() =>
                     csv(
@@ -791,15 +787,10 @@ export function RevisionWorkspace({
             );
             return (
               <div className="horizon-month" key={key}>
-                <h3>
-                  {d.toLocaleDateString("en-GB", {
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </h3>
+                <h3>{formatMonth(d)}</h3>
                 {events.map((event) => (
                   <div className="horizon-item" key={event.id}>
-                    <span>{event.day}</span>
+                    <span>{formatDate(event.day)}</span>
                     <b>{event.title}</b>
                     <small>
                       {event.preparation
@@ -810,7 +801,7 @@ export function RevisionWorkspace({
                 ))}
                 {tasks.map((t) => (
                   <div key={t.id} className="horizon-item">
-                    <span>{inputDate(t.dueDate)}</span>
+                    <span>{formatDate(t.dueDate)}</span>
                     <b>{t.title}</b>
                     <small>
                       {person(t.assigneeId)} · {t.center}
@@ -820,7 +811,7 @@ export function RevisionWorkspace({
                 ))}
                 {records.map((r) => (
                   <div key={r.id} className="horizon-item">
-                    <span>{inputDate(r.dueDate)}</span>
+                    <span>{formatDate(r.dueDate)}</span>
                     <b>{r.title}</b>
                     <small>{r.module}</small>
                     <Status value={r.status} />
@@ -933,7 +924,7 @@ export function RevisionWorkspace({
                     </select>
                   </Field>
                   <Field label="Next follow-up">
-                    <input
+                    <DateInput
                       type="datetime-local"
                       name="followUpAt"
                       defaultValue={contact?.followUpAt?.slice(0, 16)}
@@ -990,7 +981,7 @@ export function RevisionWorkspace({
                   <textarea name="body" required rows={4} />
                 </Field>
                 <Field label="Actually sent / received at">
-                  <input type="datetime-local" name="occurredAt" required />
+                  <DateInput type="datetime-local" name="occurredAt" required />
                 </Field>
                 <Field label="Provider message ID / call reference">
                   <input name="providerReference" required />
@@ -1123,7 +1114,7 @@ export function RevisionWorkspace({
                   <textarea name="offsetReason" rows={2} />
                 </Field>
                 <Field label="Deposit date">
-                  <input
+                  <DateInput
                     type="date"
                     name="depositDate"
                     max={new Date().toISOString().slice(0, 10)}
@@ -1146,7 +1137,7 @@ export function RevisionWorkspace({
                   <input name="commissionReference" required />
                 </Field>
                 <Field label="Date paid">
-                  <input
+                  <DateInput
                     type="date"
                     name="paidAt"
                     max={new Date().toISOString().slice(0, 10)}
@@ -1158,7 +1149,7 @@ export function RevisionWorkspace({
             {editor === "report" && (
               <>
                 <Field label="Week starting (Monday)">
-                  <input type="date" name="weekStart" required />
+                  <DateInput type="date" name="weekStart" required />
                 </Field>
                 <Field label="Delivery summary, risks, and follow-ups">
                   <textarea name="summary" rows={5} required />
