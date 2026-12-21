@@ -6,7 +6,6 @@ import type { Task, Workspace } from "../lib/types";
 import { canTask, isExecutive, manages, taskStatuses } from "../lib/config";
 import {
   canAcceptTask,
-  submissionStatus,
   defaultStatusOptions,
   taskAssignees,
   taskStatusLabel,
@@ -148,42 +147,44 @@ export function TaskCollaboration({
     <div className="task-collaboration">
       <p className="info">
         {task.status === "Done"
-          ? task.requiresReview
-            ? "Accepted by the CEO."
-            : "Task completed."
+          ? "Task completed."
           : task.status === "In review"
-            ? "Awaiting CEO review."
-            : task.reviewOutcome
-              ? `Last review: ${task.reviewOutcome}.`
-              : task.requiresReview
-                ? "This task needs CEO review. A delivery link is optional."
-                : "Mark this task complete when you’re finished. A delivery link is optional."}
+            ? "Submitted to the CEO, who can complete this task. You can also mark it complete yourself."
+            : "Complete the task now, or submit it to the CEO for review. A delivery link is optional."}
       </p>
-      {!locked && (taskAssignees(task).includes(data.user.id) || manager) && (
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() =>
-            save(
-              "tasks",
-              {
-                ...task,
-                status: submissionStatus(
-                  "Done",
-                  data.taskStatusOptions ?? defaultStatusOptions,
-                  data.user,
-                  task,
-                ),
-              },
-              task.requiresReview
-                ? "Submitted for CEO review"
-                : "Task completed",
-            )
-          }
-        >
-          {task.requiresReview ? "Submit for CEO review" : "Mark complete"}
-        </button>
-      )}
+      {!task.archived &&
+        !["Done", "Cancelled"].includes(task.status) &&
+        (taskAssignees(task).includes(data.user.id) || manager) && (
+          <div className="row">
+            {!(
+              task.status === "In review" && canAcceptTask(data.user, task)
+            ) && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() =>
+                  save("tasks", { ...task, status: "Done" }, "Task completed")
+                }
+              >
+                Mark complete
+              </button>
+            )}
+            {task.status !== "In review" && (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  save(
+                    "tasks",
+                    { ...task, status: "In review" },
+                    "Submitted for CEO review",
+                  )
+                }
+              >
+                Submit for CEO review
+              </button>
+            )}
+          </div>
+        )}
       {task.parentTaskId && (
         <button onClick={() => openTask(task.parentTaskId!)}>
           Open parent assignment

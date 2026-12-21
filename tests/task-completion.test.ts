@@ -10,7 +10,7 @@ import {
   defaultStatusOptions,
 } from "../lib/task-collaboration";
 
-test("Assignees complete ordinary tasks without links; flagged tasks await only the business CEO", async (t) => {
+test("Assignees complete tasks directly; explicit submission allows CEO completion", async (t) => {
   const prefix = `completion-${Date.now()}`;
   const users: User[] = [];
   const businesses: string[] = [];
@@ -104,7 +104,7 @@ test("Assignees complete ordinary tasks without links; flagged tasks await only 
       },
     );
     await t.test(
-      "required review cannot be bypassed; CEO is notified even when another manager assigned the task",
+      "completion is independent of legacy review flags; explicit submission notifies the CEO",
       async () => {
         let task = await create(true);
         assert.equal(task.reviewerId, owner.id);
@@ -127,6 +127,21 @@ test("Assignees complete ordinary tasks without links; flagged tasks await only 
         task = (await call(member, "tasks", {
           ...task,
           status: "Done",
+          evidence: "",
+          description: "",
+        })) as Task;
+        assert.equal(task.status, "Done");
+        assert.equal(task.reviewOutcome, "Completed");
+        assert.equal(
+          await db.notification.count({
+            where: { userId: owner.id, taskId: task.id },
+          }),
+          0,
+        );
+        task = await create(true);
+        task = (await call(member, "tasks", {
+          ...task,
+          status: "In review",
           evidence: "",
           description: "",
         })) as Task;
@@ -180,7 +195,7 @@ test("Assignees complete ordinary tasks without links; flagged tasks await only 
         assert.equal(task.requiresReview, true);
         task = (await call(member, "tasks", {
           ...task,
-          status: "Done",
+          status: "In review",
         })) as Task;
         assert.equal(task.status, "In review");
         task = (await call(owner, "task-review", {
@@ -193,7 +208,7 @@ test("Assignees complete ordinary tasks without links; flagged tasks await only 
       },
     );
     await t.test(
-      "voluntary review, bulk submission and property configuration use the same CEO gate",
+      "explicit review submission and bulk completion remain independent",
       async () => {
         let voluntary = await create();
         voluntary = (await call(member, "tasks", {
@@ -202,10 +217,27 @@ test("Assignees complete ordinary tasks without links; flagged tasks await only 
         })) as Task;
         assert.equal(voluntary.requiresReview, true);
         assert.equal(voluntary.reviewerId, owner.id);
+        voluntary = (await call(member, "tasks", {
+          ...voluntary,
+          status: "Done",
+        })) as Task;
+        assert.equal(voluntary.status, "Done");
+        assert.equal(voluntary.reviewOutcome, "Completed");
+        const directBulk = await create(true);
+        await call(member, "tasks-bulk", {
+          tasks: [{ id: directBulk.id, version: directBulk.version }],
+          patch: { status: "Done" },
+        });
+        assert.equal(
+          (await db.task.findUniqueOrThrow({ where: { id: directBulk.id } }))
+            .status,
+          "Done",
+        );
+
         const bulk = await create(true);
         await call(member, "tasks-bulk", {
           tasks: [{ id: bulk.id, version: bulk.version }],
-          patch: { status: "Done" },
+          patch: { status: "In review" },
         });
         const result = await db.task.findUniqueOrThrow({
           where: { id: bulk.id },
@@ -243,7 +275,7 @@ test("Assignees complete ordinary tasks without links; flagged tasks await only 
             "tasks-bulk",
             {
               tasks: [{ id: bulk.id, version: result.version }],
-              patch: { status: "Done" },
+              patch: { status: "In review" },
             },
             businesses[1],
           ),

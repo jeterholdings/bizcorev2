@@ -122,7 +122,6 @@ test("Interface connects executive assignment, employee delivery, and executive 
     for (const option of extraAssignees.options)
       option.selected = option.value === collaborator.id;
     fireEvent.change(extraAssignees);
-    await user.click(within(dialog).getByLabelText("Requires CEO review"));
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
@@ -154,7 +153,10 @@ test("Interface connects executive assignment, employee delivery, and executive 
       (within(dialog).getByLabelText("Assignment title") as HTMLInputElement)
         .disabled,
     );
-    await user.selectOptions(within(dialog).getByLabelText("Status"), "Done");
+    await user.selectOptions(
+      within(dialog).getByLabelText("Status"),
+      "In review",
+    );
     await user.type(
       within(dialog).getByLabelText("Delivery link (optional)"),
       "https://example.com/release",
@@ -168,7 +170,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
         "Dialog should close after saving",
       ),
     );
-    assert.ok(screen.getAllByText("In review").length);
+    assert.ok(screen.getAllByText("Awaiting CEO review").length);
     await signOut();
     await signIn("executive");
     await openWorkspace("Tasks & Workload");
@@ -177,7 +179,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     dialog = screen.getByRole("dialog");
     await user.click(
-      within(dialog).getByRole("button", { name: "Accept delivery" }),
+      within(dialog).getByRole("button", { name: "Complete task" }),
     );
     await waitFor(() =>
       assert.ok(within(screen.getByRole("dialog")).getByText("Completed")),

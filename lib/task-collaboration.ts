@@ -4,7 +4,17 @@ import { HttpError } from "./errors";
 export type StatusOption = { name: string; state: string; color?: string };
 /** Keep the stable Done API state while using a discoverable completion label. */
 export const taskStatusLabel = (name: string) =>
-  name === "Done" ? "Completed" : name;
+  name === "Done"
+    ? "Completed"
+    : name === "In review"
+      ? "Awaiting CEO review"
+      : name;
+export const taskStatusOptionLabel = (option: StatusOption) =>
+  option.state === "In review"
+    ? option.name === "In review"
+      ? "Submit for CEO review"
+      : `${option.name} — submit for CEO review`
+    : taskStatusLabel(option.name);
 export type TaskItem = {
   id: string;
   title: string;
@@ -129,16 +139,11 @@ export function submissionStatus(
     assigneeIds?: string[];
   },
 ) {
-  const state = options.find((option) => option.name === value)?.state ?? value;
-  return state === "Done" &&
-    (task?.requiresReview || task?.status === "In review") &&
-    task?.status !== "Done" &&
-    !(task?.status === "In review" && canAcceptTask(actor, task))
-    ? "In review"
-    : value;
+  // Completion and review are explicit alternatives, never automatic redirects.
+  return value;
 }
 
-/** Only managers configure review; outstanding CEO decisions cannot be bypassed. */
+/** Legacy review metadata is manager-controlled, but never gates completion. */
 export function taskReviewSettings(
   task:
     | {

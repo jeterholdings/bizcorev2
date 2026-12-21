@@ -78,10 +78,12 @@ test("Member completion and CEO review controls show the two completion paths", 
         openTask: () => {},
       }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Mark complete" }));
+    assert.equal(calls[1].body.status, "Done");
     fireEvent.click(
       screen.getByRole("button", { name: "Submit for CEO review" }),
     );
-    assert.equal(calls[1].body.status, "In review");
+    assert.equal(calls[2].body.status, "In review");
     cleanup();
     render(
       createElement(TaskCollaboration, {
@@ -143,6 +145,14 @@ test("Member completion and CEO review controls show the two completion paths", 
     const status = screen.getByRole("combobox", {
       name: `Status for ${task.title}`,
     });
+    assert.equal(
+      (
+        within(status).getByRole("option", {
+          name: "Submit for CEO review",
+        }) as HTMLOptionElement
+      ).value,
+      "In review",
+    );
     assert.equal(
       (
         within(status).getByRole("option", {

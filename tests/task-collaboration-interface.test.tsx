@@ -89,7 +89,7 @@ test("Task breakdown, review, archive, and status configuration controls send co
         openTask: () => {},
       }),
     );
-    assert.ok(screen.getByText(/Mark this task complete/));
+    assert.ok(screen.getByText(/Complete the task now/));
     assert.equal(
       screen.queryByRole("button", { name: "Delete / archive task" }),
       null,

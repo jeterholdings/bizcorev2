@@ -49,6 +49,7 @@ import {
 import {
   taskAssignees,
   taskStatusLabel,
+  taskStatusOptionLabel,
   defaultStatusOptions,
   submissionStatus,
 } from "../lib/task-collaboration";
@@ -425,8 +426,8 @@ export function TaskWorkspace({
           {task.taskType && task.taskType !== "Task" && (
             <span className="task-type-label">{task.taskType}</span>
           )}
-          {task.requiresReview && (
-            <span className="task-type-label">CEO review</span>
+          {task.status === "In review" && (
+            <span className="task-type-label">Awaiting CEO review</span>
           )}
           {!!task.dependencyIds?.length && <Link2 size={12} />}
         </div>
@@ -447,13 +448,7 @@ export function TaskWorkspace({
         >
           {statuses.map((option) => (
             <option key={option.name} value={option.name}>
-              {taskStatusLabel(option.name)}
-              {option.state === "Done" &&
-              task.requiresReview &&
-              task.status !== "Done" &&
-              !(task.status === "In review" && task.reviewerId === data.user.id)
-                ? " · submit for CEO review"
-                : ""}
+              {taskStatusOptionLabel(option)}
             </option>
           ))}
         </select>
@@ -928,7 +923,7 @@ export function TaskWorkspace({
             <option value="">Set status…</option>
             {statuses.map((option) => (
               <option key={option.name} value={option.name}>
-                {taskStatusLabel(option.name)}
+                {taskStatusOptionLabel(option)}
               </option>
             ))}
           </select>
