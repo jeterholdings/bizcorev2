@@ -101,6 +101,8 @@ export function taskAssignees(task: {
 export function canAcceptTask(
   actor: Actor,
   task?: {
+    requiresReview?: boolean;
+    reviewerId?: string | null;
     creatorId: string;
     assigneeId: string;
     assigneeIds?: string[];
@@ -108,8 +110,7 @@ export function canAcceptTask(
 ) {
   return (
     !!task &&
-    (isExecutive(actor) ||
-      (task.creatorId === actor.id && !taskAssignees(task).includes(actor.id)))
+    (task.requiresReview ? task.reviewerId === actor.id : isExecutive(actor))
   );
 }
 export function submissionStatus(
@@ -118,6 +119,8 @@ export function submissionStatus(
   actor: Actor,
   task?: {
     status: string;
+    requiresReview?: boolean;
+    reviewerId?: string | null;
     creatorId: string;
     assigneeId: string;
     assigneeIds?: string[];
@@ -125,8 +128,59 @@ export function submissionStatus(
 ) {
   const state = options.find((option) => option.name === value)?.state ?? value;
   return state === "Done" &&
+    (task?.requiresReview || task?.status === "In review") &&
     task?.status !== "Done" &&
     !(task?.status === "In review" && canAcceptTask(actor, task))
     ? "In review"
     : value;
+}
+
+/** Only managers configure review; outstanding CEO decisions cannot be bypassed. */
+export function taskReviewSettings(
+  task:
+    | {
+        requiresReview?: boolean;
+        reviewerId?: string | null;
+        status: string;
+        reviewOutcome?: string;
+      }
+    | null
+    | undefined,
+  requested: unknown,
+  canConfigure: boolean,
+  ownerId: string,
+  actorId: string,
+) {
+  if (requested !== undefined && typeof requested !== "boolean")
+    throw new HttpError(400, "Review required must be true or false");
+  const previous =
+    task?.requiresReview || task?.status === "In review" || false;
+  const requiresReview =
+    requested === undefined ? previous : (requested as boolean);
+  if (requiresReview !== previous) {
+    if (!canConfigure)
+      throw new HttpError(
+        403,
+        "Only managers can change CEO review requirements",
+      );
+    if (task && ["Done", "Cancelled"].includes(task.status))
+      throw new HttpError(
+        409,
+        "Reopen the task before changing its review requirement",
+      );
+    if (
+      !requiresReview &&
+      task &&
+      (task.status === "In review" ||
+        ["Awaiting review", "Changes requested", "Rejected"].includes(
+          task.reviewOutcome ?? "",
+        )) &&
+      actorId !== ownerId
+    )
+      throw new HttpError(
+        403,
+        "Only the CEO can remove an outstanding review requirement",
+      );
+  }
+  return { requiresReview, reviewerId: requiresReview ? ownerId : null };
 }

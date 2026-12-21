@@ -18,6 +18,8 @@ import {
   taskAssignees,
   statusOptions,
   canAcceptTask,
+  submissionStatus,
+  taskReviewSettings,
   taskItems,
 } from "./task-collaboration";
 import {
@@ -934,7 +936,27 @@ export async function mutate(
         "Only managers can change task assignments or planning",
       );
     }
-    const requestedStatus = text(b.status ?? "To do", "Status");
+    const review = taskReviewSettings(
+      existing,
+      b.requiresReview,
+      manager,
+      currentBusiness().ownerId!,
+      u.id,
+    );
+    const requestedStatus = submissionStatus(
+      text(b.status ?? "To do", "Status"),
+      statusOptions(currentBusiness().taskStatusOptions),
+      u,
+      {
+        ...(existing ?? {
+          status: "To do",
+          creatorId: u.id,
+          assigneeId: a.id,
+          assigneeIds,
+        }),
+        ...review,
+      },
+    );
     const options = statusOptions(currentBusiness().taskStatusOptions);
     const option = options.find((item) => item.name === requestedStatus);
     const status = option?.state ?? requestedStatus;
@@ -945,14 +967,30 @@ export async function mutate(
       option?.name ??
       options.find((item) => item.state === status)?.name ??
       status;
-    if (status === "Done" && existing?.status !== "Done") {
+    if (
+      ["Done", "In review"].includes(status) &&
+      existing &&
+      !manager &&
+      !taskAssignees(existing).includes(u.id)
+    )
+      fail(403, "Only an assignee or manager can complete this task");
+    if (status === "In review") {
+      review.requiresReview = true;
+      review.reviewerId = currentBusiness().ownerId!;
+    }
+    if (
+      status === "Done" &&
+      review.requiresReview &&
+      existing?.status !== "Done"
+    ) {
       requireThat(
         existing && existing.status === "In review",
         "Submit the task for review before completion",
       );
       requireThat(
-        canAcceptTask(u, existing) && canAction(u, c, "approve"),
-        "Only the executive or assigning manager can accept delivery",
+        canAcceptTask(u, { ...existing!, ...review }) &&
+          canAction(u, c, "approve"),
+        "Only the CEO can accept this task",
       );
     }
     if (
@@ -1064,6 +1102,7 @@ export async function mutate(
     )
       fail(409, "Complete dependencies before submitting delivery");
     const data = {
+      ...review,
       customFields: customFields as Prisma.InputJsonValue,
       taskType,
       tags:
@@ -1087,7 +1126,9 @@ export async function mutate(
       statusLabel,
       reviewOutcome:
         status === "Done"
-          ? "Accepted"
+          ? review.requiresReview
+            ? "Accepted"
+            : "Completed"
           : status === "In review"
             ? "Awaiting review"
             : ["Changes requested", "Rejected"].includes(
@@ -1106,12 +1147,12 @@ export async function mutate(
     if (data.evidence && !/^https?:\/\//.test(data.evidence))
       fail(400, "Evidence must be an HTTP or HTTPS URL");
     if (
-      status === "In review" &&
-      !data.evidence &&
-      !data.description &&
-      !existing?.processSteps.length
+      ["Done", "In review"].includes(status) &&
+      !existing &&
+      b.checklist &&
+      taskItems(b.checklist).some((item) => !item.done)
     )
-      fail(400, "Add delivery details or an evidence URL before review");
+      fail(409, "Complete the checklist before completing this task");
     const finishTask = async (
       tx: Prisma.TransactionClient,
       saved: StoredTask,
@@ -1126,6 +1167,8 @@ export async function mutate(
           details: existing
             ? JSON.stringify({
                 before: {
+                  requiresReview: existing.requiresReview,
+                  reviewerId: existing.reviewerId,
                   title: existing.title,
                   description: existing.description,
                   center: existing.center,
@@ -1148,7 +1191,15 @@ export async function mutate(
         },
       });
       await tx.notification.createMany({
-        data: [...new Set([...assigneeIds, saved.creatorId])]
+        data: [
+          ...new Set([
+            ...assigneeIds,
+            saved.creatorId,
+            ...(status === "In review" && review.reviewerId
+              ? [review.reviewerId]
+              : []),
+          ]),
+        ]
           .filter((id) => id !== u.id)
           .map((userId) => ({
             userId,

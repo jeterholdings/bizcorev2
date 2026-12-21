@@ -26,7 +26,7 @@ The hero artwork is an original SVG illustration. Its decorative chart does not 
 - Dependencies with same-business/access checks, self-reference and cycle rejection, and unfinished-work review gates. Dependency changes serialize per business to prevent concurrent cycle creation.
 - Custom properties, schedule, dependencies, and tags are editable in the task details drawer. Inline fields wait for an explicit save, allowing multi-digit numbers and complete text entry.
 
-Task planning changes still require the relevant manager permissions. Submitting delivery still requires completed supporting work; accepting delivery remains a reviewer action. Customization does not grant access to another center or business.
+Task planning changes still require the relevant manager permissions. Completing work still requires completed supporting work. Ordinary tasks complete directly; tasks flagged for CEO review require the business owner’s acceptance. Delivery links are optional. Customization does not grant access to another center or business.
 
 ## Dashboard customization delivered
 

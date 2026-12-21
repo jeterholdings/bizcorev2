@@ -84,6 +84,7 @@ test("Shared tasks, breakdowns, review, notifications, history, and archive resp
       async () => {
         task = (await call(executive, "tasks", {
           title: "Shared launch",
+          requiresReview: true,
           description: "Deliver the launch",
           center: "Technology",
           businessId,
@@ -256,14 +257,11 @@ test("Shared tasks, breakdowns, review, notifications, history, and archive resp
           submissionStatus("Done", defaultStatusOptions, marketing, task),
           "In review",
         );
-        await rejects(
-          call(marketing, "tasks", { ...task, status: "Done" }),
-          403,
-        );
         task = (await call(marketing, "tasks", {
           ...task,
-          status: "In review",
+          status: "Done",
         })) as Task;
+        assert.equal(task.status, "In review");
         await rejects(
           call(marketing, "task-review", {
             id: task.id,

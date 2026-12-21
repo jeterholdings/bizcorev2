@@ -424,6 +424,9 @@ export function TaskWorkspace({
           {task.taskType && task.taskType !== "Task" && (
             <span className="task-type-label">{task.taskType}</span>
           )}
+          {task.requiresReview && (
+            <span className="task-type-label">CEO review</span>
+          )}
           {!!task.dependencyIds?.length && <Link2 size={12} />}
         </div>
       );
@@ -445,9 +448,10 @@ export function TaskWorkspace({
             <option key={option.name} value={option.name}>
               {option.name}
               {option.state === "Done" &&
+              task.requiresReview &&
               task.status !== "Done" &&
-              !isExecutive(data.user)
-                ? " · submit for review"
+              !(task.status === "In review" && task.reviewerId === data.user.id)
+                ? " · submit for CEO review"
                 : ""}
             </option>
           ))}

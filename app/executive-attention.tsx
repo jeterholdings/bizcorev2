@@ -20,6 +20,9 @@ export function ExecutiveAttention({
       ["Pending", "Open"].includes(item.status) &&
       item.responsibleId === data.user.id,
   );
+  const taskReviews = data.tasks.filter(
+    (item) => item.status === "In review" && item.reviewerId === data.user.id,
+  );
   const exceptions = data.tasks.filter(
     (item) =>
       !["Done", "Cancelled"].includes(item.status) &&
@@ -46,6 +49,15 @@ export function ExecutiveAttention({
         <button onClick={() => decisions()}>Review all decisions</button>
       </div>
       <div className="executive-attention-list">
+        {taskReviews.map((item) => (
+          <article className="business-line" key={`review-${item.id}`}>
+            <div>
+              <b>{item.title}</b>
+              <small>Awaiting your review · {item.center}</small>
+            </div>
+            <button onClick={() => task(item.id)}>Review task</button>
+          </article>
+        ))}
         {requests.slice(0, 4).map((item) => (
           <article className="business-line" key={item.id}>
             <div>
@@ -87,12 +99,15 @@ export function ExecutiveAttention({
             <button onClick={() => goal(item.id)}>Review goal</button>
           </article>
         ))}
-        {!requests.length && !exceptions.length && !overdueGoals.length && (
-          <p>
-            No pending decisions assigned to you, blocked assignments, or
-            overdue commitments in this workspace.
-          </p>
-        )}
+        {!taskReviews.length &&
+          !requests.length &&
+          !exceptions.length &&
+          !overdueGoals.length && (
+            <p>
+              No pending decisions assigned to you, blocked assignments, or
+              overdue commitments in this workspace.
+            </p>
+          )}
       </div>
     </section>
   );

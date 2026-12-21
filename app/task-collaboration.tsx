@@ -6,6 +6,7 @@ import type { Task, Workspace } from "../lib/types";
 import { canTask, isExecutive, manages, taskStatuses } from "../lib/config";
 import {
   canAcceptTask,
+  submissionStatus,
   defaultStatusOptions,
   taskAssignees,
   type TaskItem,
@@ -146,13 +147,42 @@ export function TaskCollaboration({
     <div className="task-collaboration">
       <p className="info">
         {task.status === "Done"
-          ? "Delivery accepted by a reviewer."
+          ? task.requiresReview
+            ? "Accepted by the CEO."
+            : "Task completed."
           : task.status === "In review"
-            ? "Work submitted — awaiting reviewer acceptance."
+            ? "Awaiting CEO review."
             : task.reviewOutcome
               ? `Last review: ${task.reviewOutcome}.`
-              : "Mark work Done to submit it for review. A reviewer accepts the final delivery."}
+              : task.requiresReview
+                ? "This task needs CEO review. A delivery link is optional."
+                : "Mark this task complete when you’re finished. A delivery link is optional."}
       </p>
+      {!locked && (taskAssignees(task).includes(data.user.id) || manager) && (
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() =>
+            save(
+              "tasks",
+              {
+                ...task,
+                status: submissionStatus(
+                  "Done",
+                  data.taskStatusOptions ?? defaultStatusOptions,
+                  data.user,
+                  task,
+                ),
+              },
+              task.requiresReview
+                ? "Submitted for CEO review"
+                : "Task completed",
+            )
+          }
+        >
+          {task.requiresReview ? "Submit for CEO review" : "Mark complete"}
+        </button>
+      )}
       {task.parentTaskId && (
         <button onClick={() => openTask(task.parentTaskId!)}>
           Open parent assignment
@@ -320,6 +350,8 @@ function HistoryDetails({
   personName: (id: string) => string;
 }) {
   const labels: Record<string, string> = {
+    requiresReview: "CEO review required",
+    reviewerId: "Reviewer",
     title: "Title",
     description: "Delivery details",
     center: "Center",
@@ -348,6 +380,8 @@ function HistoryDetails({
           )
           .join(", ") || "None"
       );
+    if (field === "requiresReview") return value ? "Yes" : "No";
+    if (field === "reviewerId") return personName(String(value));
     if (field === "dueDate") return formatDate(String(value));
     return formatDateText(value);
   };
@@ -404,8 +438,8 @@ export function TaskStatusSettings({
     <details className="panel padded">
       <summary>Manage task statuses</summary>
       <p>
-        Rename statuses or add workflow steps. Review and accepted delivery
-        remain separate stages. Move existing tasks before removing a status.
+        Rename statuses or add workflow steps. Tasks flagged for CEO review need
+        acceptance. Move existing tasks before removing a status.
       </p>
       <form
         onSubmit={(event) => {
