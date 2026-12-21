@@ -225,12 +225,22 @@ test("Shared custom statuses persist, apply to member tasks, and safely rename a
     options = options.map((option) =>
       option.name === "Testing" ? { ...option, name: "Quality check" } : option,
     );
-    await call(ops, "task-statuses", {
+    const previous = await db.task.findUniqueOrThrow({
+      where: { id: archived.id },
+    });
+    const renamed = await call(ops, "task-statuses", {
+      editingTaskId: archived.id,
       version: 3,
       options,
       renames: { Testing: "Quality check" },
     });
     archived = await db.task.findUniqueOrThrow({ where: { id: archived.id } });
+    assert.deepEqual((renamed as { editedTask: unknown }).editedTask, {
+      id: archived.id,
+      previousVersion: previous.version,
+      version: previous.version + 1,
+      statusLabel: "Quality check",
+    });
     assert.equal(archived.archived, true);
     assert.equal(archived.statusLabel, "Quality check");
     await reject(

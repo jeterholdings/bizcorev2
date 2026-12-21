@@ -57,6 +57,24 @@ export async function taskMutation(
         );
     }
     return db.$transaction(async (tx) => {
+      if (b.editingTaskId !== undefined) {
+        const editing = await tx.task.findFirst({
+          where: { id: String(b.editingTaskId), businessId: selected },
+        });
+        if (!editing || !canTask(u, editing))
+          throw new HttpError(
+            403,
+            "This task is not available in this business",
+          );
+      }
+      let editedTask:
+        | {
+            id: string;
+            previousVersion: number;
+            version: number;
+            statusLabel: string;
+          }
+        | undefined;
       const used = await tx.task.findMany({
         where: { businessId: selected },
         select: { status: true, statusLabel: true },
@@ -92,16 +110,25 @@ export async function taskMutation(
       // Rename from each task's original label so swapping names cannot cascade updates.
       const renameTasks = await tx.task.findMany({
         where: { businessId: selected },
-        select: { id: true, status: true, statusLabel: true },
+        select: { id: true, status: true, statusLabel: true, version: true },
       });
       for (const task of renameTasks) {
         const from = task.statusLabel || task.status;
         const to = renameMap[from];
         if (to && to !== from) {
-          await tx.task.update({
-            where: { id: task.id },
+          const updated = await tx.task.updateMany({
+            where: { id: task.id, version: task.version },
             data: { statusLabel: to, version: { increment: 1 } },
           });
+          if (!updated.count)
+            throw new HttpError(409, "A task changed. Refresh and try again.");
+          if (task.id === b.editingTaskId)
+            editedTask = {
+              id: task.id,
+              previousVersion: task.version,
+              version: task.version + 1,
+              statusLabel: to,
+            };
           await tx.audit.create({
             data: {
               actorId: u.id,
@@ -124,7 +151,7 @@ export async function taskMutation(
           details: JSON.stringify(options),
         },
       });
-      return { options };
+      return { options, ...(editedTask ? { editedTask } : {}) };
     });
   }
   const task = await db.task.findFirst({

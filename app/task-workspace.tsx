@@ -50,7 +50,6 @@ import {
   taskAssignees,
   canManageTaskStatuses,
   taskStatusLabel,
-  taskStatusOptionLabel,
   defaultStatusOptions,
   submissionStatus,
 } from "../lib/task-collaboration";
@@ -58,7 +57,7 @@ import { emptyPersonalWorkspace } from "../lib/personal-workspace";
 import { SidePanel } from "./side-panel";
 import { FilterBuilder } from "./filter-builder";
 import { CustomFieldInput, TaskFieldManager } from "./task-properties";
-import { TaskStatusSettings } from "./task-collaboration";
+import { TaskStatusPicker, TaskStatusManager } from "./task-status";
 import { usePageHeroActions } from "./page-hero";
 type SaveFn = (
   action: string,
@@ -435,7 +434,10 @@ export function TaskWorkspace({
       );
     if (field === "status")
       return (
-        <select
+        <TaskStatusPicker
+          data={data}
+          busy={busy}
+          save={save}
           className="task-inline-select status-select"
           style={{
             color: statuses.find(
@@ -444,22 +446,10 @@ export function TaskWorkspace({
           }}
           aria-label={`Status for ${task.title}`}
           value={task.statusLabel || task.status}
-          disabled={busy || archived}
-          onChange={(e) =>
-            e.target.value === "__manage-statuses"
-              ? setPanel("Task statuses")
-              : void updateTask(task, "status", e.target.value)
-          }
-        >
-          {statuses.map((option) => (
-            <option key={option.name} value={option.name}>
-              {taskStatusOptionLabel(option)}
-            </option>
-          ))}
-          {canManageTaskStatuses(data.user) && (
-            <option value="__manage-statuses">+ Add / manage statuses</option>
-          )}
-        </select>
+          disabled={archived}
+          onChange={(next) => void updateTask(task, "status", next)}
+          onManage={() => setPanel("Task statuses")}
+        />
       );
     if (field === "priority")
       return (
@@ -926,21 +916,18 @@ export function TaskWorkspace({
             <X size={14} />
           </button>
           <b>{selectedTasks.length} selected</b>
-          <select
+          <TaskStatusPicker
             aria-label="Bulk status"
+            data={data}
+            busy={busy}
+            save={save}
             value=""
-            disabled={busy}
-            onChange={(e) => {
-              if (e.target.value) void applyBulk({ status: e.target.value });
+            placeholder="Set status…"
+            onManage={() => setPanel("Task statuses")}
+            onChange={(status) => {
+              if (status) void applyBulk({ status });
             }}
-          >
-            <option value="">Set status…</option>
-            {statuses.map((option) => (
-              <option key={option.name} value={option.name}>
-                {taskStatusOptionLabel(option)}
-              </option>
-            ))}
-          </select>
+          />
           <select
             aria-label="Bulk priority"
             value=""
@@ -1424,7 +1411,7 @@ export function TaskWorkspace({
           </button>
         </form>
       )}
-      {panel && panel !== "Manage fields" && (
+      {panel && panel !== "Manage fields" && panel !== "Task statuses" && (
         <SidePanel title={panel} close={() => setPanel(null)}>
           <div className="customization-drawer">
             {["Customize", "View options"].includes(panel) && (
@@ -1585,15 +1572,6 @@ export function TaskWorkspace({
                   </button>
                 )}
               </>
-            )}
-            {panel === "Task statuses" && (
-              <TaskStatusSettings
-                key={data.taskStatusVersion}
-                expanded
-                data={data}
-                busy={busy}
-                save={save}
-              />
             )}
             {panel === "Filters" && (
               <FilterBuilder
@@ -1883,6 +1861,14 @@ export function TaskWorkspace({
             </div>
           </div>
         </SidePanel>
+      )}
+      {panel === "Task statuses" && (
+        <TaskStatusManager
+          data={data}
+          busy={busy}
+          save={save}
+          close={() => setPanel(null)}
+        />
       )}
       {panel === "Manage fields" && (
         <TaskFieldManager
