@@ -325,9 +325,7 @@ export async function enforceWorkspaceAction(
   if (["users", "memberships", "businesses"].includes(action))
     center = u.center;
   const permission =
-    action === "decisions" ||
-    action === "task-review" ||
-    (action === "tasks" && b.status === "Done")
+    action === "decisions" || action === "task-review"
       ? "approve"
       : ["users", "memberships", "businesses"].includes(action)
         ? "administer"

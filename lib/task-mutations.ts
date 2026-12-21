@@ -1,3 +1,7 @@
+import {
+  validateFieldValues,
+  readTaskCustomization,
+} from "./task-customization";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
 import {
@@ -12,7 +16,6 @@ import {
   taskItems,
   statusOptions,
   validateStatusOptions,
-  canAcceptTask,
 } from "./task-collaboration";
 
 export async function taskMutation(
@@ -180,11 +183,11 @@ export async function taskMutation(
       after: data,
     });
   } else if (action === "task-review") {
-    if (!canAcceptTask(u, task) || !canAction(u, task.center, "approve"))
-      throw new HttpError(
-        403,
-        "Only the executive or assigning manager can review delivery",
-      );
+    if (
+      u.id !== currentBusiness().ownerId ||
+      !canAction(u, task.center, "approve")
+    )
+      throw new HttpError(403, "Only the CEO can review this task");
     if (task.status !== "In review")
       throw new HttpError(409, "This task is not awaiting review");
     const outcome = String(b.outcome);
@@ -220,6 +223,11 @@ export async function taskMutation(
   }
   return db.$transaction(async (tx) => {
     if (action === "task-review" && b.outcome === "Accepted") {
+      validateFieldValues(
+        task.customFields,
+        readTaskCustomization(currentBusiness().taskCustomization).fields,
+        true,
+      );
       if (
         taskItems(task.checklist).some((item) => !item.done) ||
         taskItems(task.milestones).some((item) => !item.done) ||
@@ -228,8 +236,10 @@ export async function taskMutation(
         })) ||
         (await tx.task.count({
           where: {
-            parentTaskId: task.id,
-            archived: false,
+            OR: [
+              { parentTaskId: task.id, archived: false },
+              { id: { in: task.dependencyIds } },
+            ],
             status: { notIn: ["Done", "Cancelled"] },
           },
         }))

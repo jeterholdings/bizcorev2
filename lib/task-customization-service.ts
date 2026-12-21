@@ -23,6 +23,8 @@ import {
 import {
   taskAssignees,
   canAcceptTask,
+  submissionStatus,
+  taskReviewSettings,
   statusOptions,
   taskItems,
 } from "./task-collaboration";
@@ -39,6 +41,13 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
       throw new HttpError(403, "You cannot edit this task");
     if (task.archived)
       throw new HttpError(409, "Restore this task before editing");
+    const review = taskReviewSettings(
+      task,
+      b.requiresReview,
+      isExecutive(u) || (manages(u) && canTask(u, task)),
+      currentBusiness().ownerId!,
+      u.id,
+    );
     const customization = readTaskCustomization(
       currentBusiness().taskCustomization,
     );
@@ -127,6 +136,7 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
         version: Number(b.version),
       },
       data: {
+        ...review,
         customFields: customFields as Prisma.InputJsonValue,
         tags,
         taskType,
@@ -146,13 +156,22 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
         action: "Task properties updated",
         details: JSON.stringify({
           before: {
+            requiresReview: task.requiresReview,
+            reviewerId: task.reviewerId,
             customFields: task.customFields,
             tags: task.tags,
             taskType: task.taskType,
             dependencyIds: task.dependencyIds,
             startDate: task.startDate,
           },
-          after: { customFields, tags, taskType, dependencyIds, startDate },
+          after: {
+            ...review,
+            customFields,
+            tags,
+            taskType,
+            dependencyIds,
+            startDate,
+          },
         }),
       },
     });
@@ -328,20 +347,36 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
       data.dueDate = date;
     }
     if (patch.status !== undefined) {
+      const normalized = submissionStatus(String(patch.status), options, u, {
+        ...task,
+        requiresReview: task.requiresReview || task.status === "In review",
+        reviewerId:
+          task.requiresReview || task.status === "In review"
+            ? currentBusiness().ownerId
+            : null,
+      });
       const option = options.find(
-        (option) =>
-          option.name === patch.status || option.state === patch.status,
+        (option) => option.name === normalized || option.state === normalized,
       );
       if (!option) throw new HttpError(400, "Choose a configured task status");
       if (
         option.state === "Done" &&
+        (task.requiresReview || task.status === "In review") &&
         task.status !== "Done" &&
         (task.status !== "In review" ||
-          !canAcceptTask(u, task) ||
+          !canAcceptTask(u, {
+            ...task,
+            reviewerId: currentBusiness().ownerId,
+          }) ||
           !canAction(u, task.center, "approve"))
       )
         throw new HttpError(403, "Submit for review before accepting delivery");
       if (["In review", "Done"].includes(option.state)) {
+        if (!manager && !taskAssignees(task).includes(u.id))
+          throw new HttpError(
+            403,
+            "Only an assignee or manager can complete this task",
+          );
         validateFieldValues(
           task.customFields,
           readTaskCustomization(currentBusiness().taskCustomization).fields,
@@ -366,19 +401,19 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
             409,
             "Complete supporting work before submitting delivery",
           );
-        if (
-          option.state === "In review" &&
-          !task.description &&
-          !task.evidence &&
-          !task.processSteps.length
-        )
-          throw new HttpError(400, "Add delivery details before review");
       }
+      data.requiresReview =
+        task.requiresReview ||
+        task.status === "In review" ||
+        option.state === "In review";
+      data.reviewerId = data.requiresReview ? currentBusiness().ownerId : null;
       data.status = option.state;
       data.statusLabel = option.name;
       data.reviewOutcome =
         option.state === "Done"
-          ? "Accepted"
+          ? data.requiresReview
+            ? "Accepted"
+            : "Completed"
           : option.state === "In review"
             ? "Awaiting review"
             : task.reviewOutcome;
@@ -442,7 +477,14 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
       });
       await tx.notification.createMany({
         data: [
-          ...new Set([...(assigneeIds ?? taskAssignees(task)), task.creatorId]),
+          ...new Set([
+            ...(assigneeIds ?? taskAssignees(task)),
+            task.creatorId,
+            ...(data.status === "In review" &&
+            typeof data.reviewerId === "string"
+              ? [data.reviewerId]
+              : []),
+          ]),
         ]
           .filter((id) => id !== u.id)
           .map((userId) => ({

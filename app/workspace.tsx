@@ -511,6 +511,7 @@ function WorkspaceApp({
                   "assigneeId",
                   "assigneeIds",
                   "parentTaskId",
+                  "requiresReview",
                   "customFields",
                   "taskType",
                   "tags",
@@ -1225,9 +1226,10 @@ function WorkspaceApp({
                       <option key={option.name} value={option.name}>
                         {option.name}
                         {option.state === "Done" &&
+                        t.requiresReview &&
                         t.status !== "Done" &&
                         !(t.status === "In review" && canAcceptTask(u, t))
-                          ? " — submit for review"
+                          ? " — submit for CEO review"
                           : ""}
                       </option>
                     ))}
@@ -3311,7 +3313,7 @@ function WorkspaceApp({
               )}
               {!activeTask.archived &&
                 activeTask.status === "In review" &&
-                (exec || canAcceptTask(u, activeTask)) && (
+                canAcceptTask(u, activeTask) && (
                   <button
                     disabled={busy}
                     onClick={() =>
@@ -3576,6 +3578,9 @@ function FormContent({
               )?.[0] ?? center)
           : center),
     ),
+    [requiresReview, setRequiresReview] = useState(
+      (item as Task)?.requiresReview ?? false,
+    ),
     [approvalSource, setApprovalSource] = useState(""),
     [approvalKind, setApprovalKind] = useState(requestKind ?? "Approval"),
     [selectedRole, setSelectedRole] = useState(
@@ -3659,6 +3664,9 @@ function FormContent({
     if (item) b.id = item.id;
     if (kind === "task") {
       b.version = t?.version;
+      b.requiresReview = taskManager
+        ? requiresReview
+        : (t?.requiresReview ?? false);
       b.assigneeIds =
         t && !taskManager
           ? taskAssignees(t)
@@ -3672,7 +3680,7 @@ function FormContent({
         String(b.status),
         data.taskStatusOptions ?? defaultStatusOptions,
         u,
-        t,
+        t ? { ...t, requiresReview } : undefined,
       );
       if (!t && sourceProcess)
         Object.assign(b, {
@@ -3910,9 +3918,10 @@ function FormContent({
                     <option key={option.name} value={option.name}>
                       {option.name}
                       {option.state === "Done" &&
+                      requiresReview &&
                       t?.status !== "Done" &&
                       !(t?.status === "In review" && canAcceptTask(u, t))
-                        ? " — submit for review"
+                        ? " — submit for CEO review"
                         : ""}
                     </option>
                   ),
@@ -3938,9 +3947,24 @@ function FormContent({
               rows={2}
             />
           </Input>
+          {taskManager && (
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={requiresReview}
+                disabled={
+                  !!t &&
+                  (["Done", "Cancelled"].includes(t.status) ||
+                    (t.status === "In review" && t.reviewerId !== u.id))
+                }
+                onChange={(event) => setRequiresReview(event.target.checked)}
+              />{" "}
+              Requires CEO review
+            </label>
+          )}
           <Input
-            label="Delivery evidence URL"
-            hint="Submit for review when your work is ready. The assigning manager or executive accepts delivery."
+            label="Delivery link (optional)"
+            hint="You can complete this task without a link. Only flagged tasks require CEO review."
           >
             <input
               type="url"

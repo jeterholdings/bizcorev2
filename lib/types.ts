@@ -25,6 +25,8 @@ export type Business = {
   description: string;
 };
 export type Task = {
+  requiresReview?: boolean;
+  reviewerId?: string | null;
   customFields?: Record<string, import("./task-customization").FieldValue>;
   tags?: string[];
   taskType?: string;

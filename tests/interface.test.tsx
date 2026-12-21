@@ -122,6 +122,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     for (const option of extraAssignees.options)
       option.selected = option.value === collaborator.id;
     fireEvent.change(extraAssignees);
+    await user.click(within(dialog).getByLabelText("Requires CEO review"));
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
@@ -155,7 +156,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     await user.selectOptions(within(dialog).getByLabelText("Status"), "Done");
     await user.type(
-      within(dialog).getByLabelText("Delivery evidence URL"),
+      within(dialog).getByLabelText("Delivery link (optional)"),
       "https://example.com/release",
     );
     await user.click(

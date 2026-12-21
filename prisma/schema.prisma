@@ -96,6 +96,8 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ requiresReview Boolean @default(false)
+ reviewerId String?
  customFields Json @default("{}")
  tags String[] @default([])
  taskType String @default("Task")

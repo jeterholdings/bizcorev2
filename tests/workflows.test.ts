@@ -78,6 +78,7 @@ test("Connected role workflows and server-side authorization", async (t) => {
     await t.test("executive assigns task across centers", async () => {
       const r = await ok("executive", "tasks", {
         title: `${prefix} delivery`,
+        requiresReview: true,
         description: "Implement acceptance-tested delivery.",
         center: "Technology",
         assigneeId: memberId,
@@ -147,10 +148,8 @@ test("Connected role workflows and server-side authorization", async (t) => {
       );
     });
     await t.test("employee cannot mark own delivery accepted", async () => {
-      assert.equal(
-        (await api("member", "tasks", { ...current, status: "Done" })).status,
-        403,
-      );
+      current = await ok("member", "tasks", { ...current, status: "Done" });
+      assert.equal(current.status, "In review");
     });
     await t.test("task discussion reaches manager", async () => {
       await ok("member", "comments", {

@@ -178,6 +178,9 @@ export function TaskProperties({
   const [values, setValues] = useState<Record<string, FieldValue>>(
       task.customFields ?? {},
     ),
+    [requiresReview, setRequiresReview] = useState(
+      task.requiresReview ?? false,
+    ),
     [tags, setTags] = useState((task.tags ?? []).join(", ")),
     [type, setType] = useState(task.taskType ?? "Task"),
     [dependencies, setDependencies] = useState(task.dependencyIds ?? []),
@@ -195,6 +198,22 @@ export function TaskProperties({
           </button>
         )}
       </div>
+      {manages(data.user) && (
+        <label className="switch-row">
+          <span>Requires CEO review</span>
+          <input
+            type="checkbox"
+            checked={requiresReview}
+            disabled={
+              busy ||
+              task.archived ||
+              ["Done", "Cancelled"].includes(task.status) ||
+              (task.status === "In review" && task.reviewerId !== data.user.id)
+            }
+            onChange={(event) => setRequiresReview(event.target.checked)}
+          />
+        </label>
+      )}
       <div className="property-grid">
         <label>
           Task type
@@ -298,6 +317,7 @@ export function TaskProperties({
               {
                 id: task.id,
                 version: task.version,
+                ...(manages(data.user) ? { requiresReview } : {}),
                 customFields: values,
                 tags: tags
                   .split(",")
