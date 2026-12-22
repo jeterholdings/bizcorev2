@@ -272,6 +272,7 @@ import { scheduleOccurrences } from "@/lib/schedule";
 import { EmailMarketing } from "./email-marketing";
 import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
+import { AtdCeoDashboard } from "./atd-ceo-dashboard";
 import { BusinessAccess } from "./business-access";
 import { SidebarWorkspaceGroup } from "./sidebar-workspace-group";
 import { centerFunctionLinks, customerPages } from "@/lib/role-navigation";
@@ -1980,10 +1981,19 @@ function WorkspaceApp({
           {page === "ATD Operations" &&
             data.isBusinessOwner &&
             businessProfile.key === "tax" && (
-              <AtdConsole
-                key={data.activeBusinessId}
-                businessId={data.activeBusinessId}
-              />
+              <div key={data.activeBusinessId}>
+                <AtdCeoDashboard
+                  businessId={data.activeBusinessId}
+                  onSetup={() => {
+                    setCenter("Executive");
+                    navigate("Integration Controls");
+                  }}
+                />
+                <details className="panel padded">
+                  <summary>Operational summary and connection status</summary>
+                  <AtdConsole businessId={data.activeBusinessId} />
+                </details>
+              </div>
             )}
           {page === "Overview" && (
             <>

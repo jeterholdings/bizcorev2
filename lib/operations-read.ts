@@ -24,11 +24,13 @@ import {
   source,
 } from "./operations-access";
 import { operationalRequest } from "./atd-operational";
+import { readCeoDashboard } from "./atd-ceo";
 export async function operationsRead(
   u: User,
   resource: string,
   query: URLSearchParams,
 ) {
+  if (resource === "ceo-dashboard") return readCeoDashboard(u, query);
   if (resource === "portal")
     return (await import("./team-portal")).readPortal(u, query);
   const selected = businessId(),
