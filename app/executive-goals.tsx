@@ -151,7 +151,9 @@ export function ExecutiveGoals({
                 onChange={(event) => setScope(event.target.value)}
               >
                 {["Current", "Completed", "All", "Archived"].map((value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {value === "Archived" ? "Deleted" : value}
+                  </option>
                 ))}
               </select>
             </label>
@@ -500,7 +502,7 @@ function GoalForm({
               .map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.title}
-                  {item.archived ? " (archived)" : ""}
+                  {item.archived ? " (deleted)" : ""}
                 </option>
               ))}
           </select>
@@ -530,13 +532,13 @@ function GoalForm({
                       record.status === "Rejected" ? "Draft" : record.status,
                     archived: !record.archived,
                   },
-                  record.archived ? "Goal restored" : "Goal archived",
+                  record.archived ? "Goal restored" : "Goal deleted",
                 )
               )
                 close();
             }}
           >
-            {record.archived ? "Restore goal" : "Archive goal"}
+            {record.archived ? "Restore goal" : "Delete goal"}
           </button>
         )}
         <button type="button" onClick={close}>

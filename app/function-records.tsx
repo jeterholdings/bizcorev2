@@ -84,7 +84,7 @@ export function FunctionRecords({
           onClick: () => open(undefined, { module: group.modules[0] }),
         }
       : undefined,
-    secondary: { label: "Archived records", onClick: () => setArchived(true) },
+    secondary: { label: "Deleted records", onClick: () => setArchived(true) },
   });
   const [kind, setKind] = useState("");
   const [search, setSearch] = useState("");
@@ -176,7 +176,7 @@ export function FunctionRecords({
               onChange={(e) => setArchived(e.target.value === "true")}
             >
               <option value="false">Current</option>
-              <option value="true">Archived</option>
+              <option value="true">Deleted</option>
             </select>
           </label>
         </div>

@@ -121,6 +121,7 @@ export async function assertMutationScope(
       "task-breakdown",
       "task-review",
       "task-properties",
+      "task-summary",
     ].includes(action) &&
     b.id
   ) {

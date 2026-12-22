@@ -20,6 +20,7 @@ import {
 } from "@/lib/service";
 import { sessionHash } from "@/lib/password";
 import { demoCredentials } from "@/lib/demo-sign-in";
+import { uploadTaskFile, downloadTaskFile } from "@/lib/task-files";
 import { uploadEvidence, downloadEvidence } from "@/lib/files";
 import { runWorkspaceJobs } from "@/lib/planning";
 import {
@@ -77,13 +78,13 @@ async function handle(
       if (origin && origin !== expectedOrigin)
         throw new HttpError(403, "Cross-origin request rejected");
       if (
-        action !== "files" &&
+        !["files", "task-files"].includes(action) &&
         !req.headers.get("content-type")?.includes("application/json")
       )
         throw new HttpError(415, "JSON content type required");
       if (
         Number(req.headers.get("content-length") ?? 0) >
-        (action === "files"
+        (["files", "task-files"].includes(action)
           ? 3 * 1024 * 1024 + 65536
           : action === "personal-workspace"
             ? 300000
@@ -154,7 +155,9 @@ async function handle(
         { headers: { "Cache-Control": "no-store" } },
       );
     const body =
-      req.method === "POST" && action !== "files" ? await req.json() : {};
+      req.method === "POST" && !["files", "task-files"].includes(action)
+        ? await req.json()
+        : {};
     if (req.method === "POST" && ["logout", "password"].includes(action)) {
       const response = NextResponse.json(
         await mutate(user, action, {
@@ -276,6 +279,18 @@ async function handle(
             headers: { "Cache-Control": "private, no-store" },
           });
         }
+        if (
+          req.method === "GET" &&
+          path[0] === "task-files" &&
+          path.length === 2
+        )
+          return downloadTaskFile(
+            path[1],
+            actor,
+            req.nextUrl.searchParams.get("preview") === "1",
+          );
+        if (req.method === "POST" && action === "task-files")
+          return NextResponse.json(await uploadTaskFile(req, actor));
         if (req.method === "GET" && path[0] === "files" && path.length === 2)
           return await downloadEvidence(path[1], actor);
         if (req.method === "POST" && action === "files")

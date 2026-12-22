@@ -69,13 +69,11 @@ test("Creating a task can manage shared statuses without submitting or losing th
     assert.equal(document.activeElement, homePicker);
     assert.equal(writes.length, 0);
     fireEvent.click(await screen.findByRole("button", { name: "Create task" }));
-    const draft = within(
-      screen.getByRole("dialog", { name: "Create assignment" }),
-    );
-    fireEvent.change(draft.getByLabelText("Assignment title"), {
+    const draft = within(screen.getByRole("dialog", { name: "Create task" }));
+    fireEvent.change(draft.getByLabelText("Task title"), {
       target: { value: "Prepare launch" },
     });
-    fireEvent.change(draft.getByLabelText("Outcome and delivery details"), {
+    fireEvent.change(draft.getByLabelText("Description"), {
       target: { value: "Keep this draft" },
     });
     const picker = draft.getByLabelText("Status");
@@ -95,15 +93,11 @@ test("Creating a task can manage shared statuses without submitting or losing th
     assert.equal(writes.length, 1);
     assert.ok(writes[0].path.endsWith("/task-statuses"));
     assert.equal(
-      (draft.getByLabelText("Assignment title") as HTMLInputElement).value,
+      (draft.getByLabelText("Task title") as HTMLInputElement).value,
       "Prepare launch",
     );
     assert.equal(
-      (
-        draft.getByLabelText(
-          "Outcome and delivery details",
-        ) as HTMLTextAreaElement
-      ).value,
+      (draft.getByLabelText("Description") as HTMLTextAreaElement).value,
       "Keep this draft",
     );
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Task statuses" }), {
@@ -115,10 +109,7 @@ test("Creating a task can manage shared statuses without submitting or losing th
     fireEvent.submit(picker.closest("form")!);
     await waitFor(() => assert.equal(writes.length, 2));
     await waitFor(() =>
-      assert.equal(
-        screen.queryByRole("dialog", { name: "Create assignment" }),
-        null,
-      ),
+      assert.equal(screen.queryByRole("dialog", { name: "Create task" }), null),
     );
     assert.ok(writes[1].path.endsWith("/tasks"));
     assert.equal(writes[1].body.status, "Quality check");

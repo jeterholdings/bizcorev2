@@ -1,4 +1,5 @@
 "use client";
+import { deletionLabel } from "../lib/deletion-label";
 import { DateInput } from "./date-input";
 import { formatDate, formatDateText, formatDateTime } from "../lib/date-format";
 import { useState } from "react";
@@ -314,20 +315,18 @@ export function TaskCollaboration({
             save(
               "task-archive",
               { id: task.id, version: task.version, archived: !task.archived },
-              task.archived
-                ? "Task restored"
-                : "Task archived; history retained",
+              task.archived ? "Task restored" : "Task deleted",
             )
           }
         >
-          {task.archived ? "Restore task" : "Delete / archive task"}
+          {task.archived ? "Restore task" : "Delete task"}
         </button>
       )}
       <section className="panel padded">
         <h3>Task history</h3>
         {(task.history ?? []).map((entry) => (
           <article className="task-history-entry" key={entry.id}>
-            <b>{entry.action}</b>
+            <b>{deletionLabel(entry.action)}</b>
             <small>
               {name(entry.actorId)} ·{" "}
               {formatDateTime(new Date(entry.createdAt))}

@@ -119,14 +119,14 @@ test("Operations presents work, processes, and issues without duplicate modules"
           screen.getByRole("button", { name: "Start work from process" }),
         );
         const dialog = within(
-          screen.getByRole("dialog", { name: "Create assignment" }),
+          screen.getByRole("dialog", { name: "Create task" }),
         );
         assert.equal(
-          (dialog.getByLabelText("Assignment title") as HTMLInputElement).value,
+          (dialog.getByLabelText("Task title") as HTMLInputElement).value,
           "Check a delivery",
         );
         fireEvent.submit(
-          dialog.getByRole("button", { name: "Save changes" }).closest("form")!,
+          dialog.getByRole("button", { name: "Create task" }).closest("form")!,
         );
         await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
         const saved = writes.findLast((write) =>
@@ -146,8 +146,9 @@ test("Operations presents work, processes, and issues without duplicate modules"
           screen.getByRole("row", { name: "Open Run the delivery check" }),
         );
         const panel = within(
-          screen.getByRole("dialog", { name: "Assignment details" }),
+          screen.getByRole("dialog", { name: "Task details" }),
         );
+        fireEvent.click(panel.getByRole("tab", { name: /^Process steps / }));
         assert.ok(
           panel.getByRole("heading", {
             name: "Process checklist · revision 1",

@@ -5,6 +5,9 @@ datasource db {
  provider = "postgresql"
 }
 model User {
+ requestedTaskReviews TaskReviewRequest[] @relation("ReviewRequester")
+ assignedTaskReviews TaskReviewRequest[] @relation("ReviewRecipient")
+ taskPreferences TaskUserPreference[]
  workspacePreferences WorkspacePreference[]
  zohoConnections ZohoMailConnection[]
  taskApiKeys TaskApiKey[]
@@ -96,6 +99,9 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ reviewRequests TaskReviewRequest[]
+ attachments TaskAttachment[]
+ userPreferences TaskUserPreference[]
  requiresReview Boolean @default(false)
  reviewerId String?
  customFields Json @default("{}")
@@ -152,6 +158,15 @@ model Task {
  @@index([creatorId])
 }
 model Comment {
+ parentId String?
+ parent Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+ replies Comment[] @relation("CommentReplies")
+ assigneeId String?
+ resolvedAt DateTime?
+ resolvedById String?
+ reactions Json @default("{}")
+ version Int @default(1)
+ updatedAt DateTime @default(now()) @updatedAt
  mentionIds String[] @default([])
  id String @id @default(cuid())
  taskId String
@@ -159,6 +174,47 @@ model Comment {
  authorId String
  body String
  author User @relation(fields: [authorId], references: [id])
+ createdAt DateTime @default(now())
+ @@index([taskId])
+}
+model TaskUserPreference {
+ taskId String
+ userId String
+ task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ following Boolean @default(false)
+ favorite Boolean @default(false)
+ @@id([taskId, userId])
+}
+model TaskReviewRequest {
+ id String @id @default(cuid())
+ taskId String
+ task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+ requesterId String
+ requester User @relation("ReviewRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+ reviewerId String
+ reviewer User @relation("ReviewRecipient", fields: [reviewerId], references: [id], onDelete: Cascade)
+ instructions String
+ links String[]
+ dueDate DateTime?
+ status String @default("Pending")
+ response String @default("")
+ respondedAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ version Int @default(1)
+ @@index([taskId, status])
+ @@index([reviewerId, status])
+}
+model TaskAttachment {
+ id String @id @default(cuid())
+ taskId String
+ task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+ name String
+ mime String
+ size Int
+ bytes Bytes
+ uploadedBy String
  createdAt DateTime @default(now())
  @@index([taskId])
 }

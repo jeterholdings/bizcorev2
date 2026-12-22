@@ -95,11 +95,11 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await user.click(createButton);
     let dialog = screen.getByRole("dialog");
     await user.type(
-      within(dialog).getByLabelText("Assignment title"),
+      within(dialog).getByLabelText("Task title"),
       `${prefix} release`,
     );
     await user.type(
-      within(dialog).getByLabelText("Outcome and delivery details"),
+      within(dialog).getByLabelText("Description"),
       "Ship and verify the release.",
     );
     await user.selectOptions(
@@ -123,7 +123,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
       option.selected = option.value === collaborator.id;
     fireEvent.change(extraAssignees);
     await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
+      within(dialog).getByRole("button", { name: "Create task" }),
     );
     await waitFor(() =>
       assert.ok(
@@ -145,32 +145,50 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     dialog = screen.getByRole("dialog");
     assert.ok(within(dialog).getByText("Ship and verify the release."));
-    await user.click(
-      within(dialog).getByRole("button", { name: "Update assignment" }),
-    );
-    dialog = screen.getByRole("dialog");
     assert.ok(
-      (within(dialog).getByLabelText("Assignment title") as HTMLInputElement)
-        .disabled,
+      (
+        within(dialog).getByRole("button", {
+          name: "Edit Title",
+        }) as HTMLButtonElement
+      ).disabled,
     );
-    await user.selectOptions(
-      within(dialog).getByLabelText("Status"),
-      "In review",
+    await user.click(
+      within(dialog).getByRole("button", { name: "Edit Delivery link" }),
     );
     await user.type(
-      within(dialog).getByLabelText("Delivery link (optional)"),
+      within(dialog).getByLabelText("Delivery link", { exact: true }),
       "https://example.com/release",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
+    fireEvent.submit(
+      within(dialog)
+        .getByLabelText("Delivery link", { exact: true })
+        .closest("form")!,
     );
     await waitFor(() =>
       assert.ok(
-        !screen.queryByRole("dialog"),
-        "Dialog should close after saving",
+        !within(dialog).queryByLabelText("Delivery link", { exact: true }),
       ),
     );
-    assert.ok(screen.getAllByText("Awaiting CEO review").length);
+    await user.selectOptions(
+      within(dialog).getByLabelText("Task status"),
+      "In review",
+    );
+    await waitFor(() =>
+      assert.equal(
+        (within(dialog).getByLabelText("Task status") as HTMLSelectElement)
+          .value,
+        "In review",
+      ),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Close task" }),
+    );
+    await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
+    assert.equal(
+      (await db.task.findUniqueOrThrow({ where: { id: sharedTask.id } }))
+        .status,
+      "In review",
+    );
     await signOut();
     await signIn("executive");
     await openWorkspace("Tasks & Workload");
@@ -179,14 +197,21 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     dialog = screen.getByRole("dialog");
     await user.click(
-      within(dialog).getByRole("button", { name: "Complete task" }),
+      within(dialog).getByRole("button", { name: "Mark complete" }),
     );
     await waitFor(() =>
-      assert.ok(within(screen.getByRole("dialog")).getByText("Completed")),
+      assert.equal(
+        (
+          within(screen.getByRole("dialog")).getByLabelText(
+            "Task status",
+          ) as HTMLSelectElement
+        ).selectedOptions[0].textContent,
+        "Completed",
+      ),
     );
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Close dialog",
+        name: "Close task",
       }),
     );
     await openWorkspace("Payroll & Compensation");

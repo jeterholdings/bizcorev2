@@ -1,5 +1,6 @@
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
+import { taskFollowerIds } from "./task-popup-service";
 import {
   businessId,
   businessMember,
@@ -27,6 +28,60 @@ import {
   statusOptions,
   taskItems,
 } from "./task-collaboration";
+export async function validateTaskDependencies(
+  tx: Prisma.TransactionClient,
+  u: User,
+  task: { id: string; status: string },
+  dependencyIds: string[],
+) {
+  if (dependencyIds.includes(task.id))
+    throw new HttpError(400, "A task cannot depend on itself");
+  const dependencies = await tx.task.findMany({
+    where: {
+      id: { in: dependencyIds },
+      businessId: businessId(),
+      archived: false,
+    },
+  });
+  if (
+    dependencies.length !== dependencyIds.length ||
+    dependencies.some((dependency) => !canTask(u, dependency))
+  )
+    throw new HttpError(403, "Choose accessible dependencies in this business");
+  const all = await tx.task.findMany({
+    where: { businessId: businessId() },
+    select: { id: true, dependencyIds: true },
+  });
+  const graph = new Map(
+    all.map((row) => [
+      row.id,
+      row.id === task.id ? dependencyIds : row.dependencyIds,
+    ]),
+  );
+  const visiting = new Set<string>(),
+    visited = new Set<string>();
+  const cycle = (id: string): boolean => {
+    if (visiting.has(id)) return true;
+    if (visited.has(id)) return false;
+    visiting.add(id);
+    for (const next of graph.get(id) ?? []) if (cycle(next)) return true;
+    visiting.delete(id);
+    visited.add(id);
+    return false;
+  };
+  if (cycle(task.id))
+    throw new HttpError(400, "Dependencies cannot form a cycle");
+  if (
+    ["Done", "In review"].includes(task.status) &&
+    dependencies.some(
+      (dependency) => !["Done", "Cancelled"].includes(dependency.status),
+    )
+  )
+    throw new HttpError(
+      409,
+      "Reopen this task before adding unfinished dependencies",
+    );
+}
 export async function taskProperties(u: User, b: Record<string, unknown>) {
   if (!Number.isInteger(b.version) || Number(b.version) < 1)
     throw new HttpError(400, "A task version is required");
@@ -68,56 +123,7 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
       b.dependencyIds === undefined
         ? task.dependencyIds
         : stringList(b.dependencyIds, 50);
-    if (dependencyIds.includes(task.id))
-      throw new HttpError(400, "A task cannot depend on itself");
-    const dependencies = await tx.task.findMany({
-      where: {
-        id: { in: dependencyIds },
-        businessId: businessId(),
-        archived: false,
-      },
-    });
-    if (
-      dependencies.length !== dependencyIds.length ||
-      dependencies.some((dependency) => !canTask(u, dependency))
-    )
-      throw new HttpError(
-        403,
-        "Choose accessible dependencies in this business",
-      );
-    const all = await tx.task.findMany({
-      where: { businessId: businessId() },
-      select: { id: true, dependencyIds: true },
-    });
-    const graph = new Map(
-      all.map((row) => [
-        row.id,
-        row.id === task.id ? dependencyIds : row.dependencyIds,
-      ]),
-    );
-    const visiting = new Set<string>(),
-      visited = new Set<string>();
-    const cycle = (id: string): boolean => {
-      if (visiting.has(id)) return true;
-      if (visited.has(id)) return false;
-      visiting.add(id);
-      for (const next of graph.get(id) ?? []) if (cycle(next)) return true;
-      visiting.delete(id);
-      visited.add(id);
-      return false;
-    };
-    if (cycle(task.id))
-      throw new HttpError(400, "Dependencies cannot form a cycle");
-    if (
-      ["Done", "In review"].includes(task.status) &&
-      dependencies.some(
-        (dependency) => !["Done", "Cancelled"].includes(dependency.status),
-      )
-    )
-      throw new HttpError(
-        409,
-        "Reopen this task before adding unfinished dependencies",
-      );
+    await validateTaskDependencies(tx, u, task, dependencyIds);
     let startDate = task.startDate;
     if (b.startDate !== undefined) {
       if (!(isExecutive(u) || (manages(u) && canTask(u, task))))
@@ -175,7 +181,9 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
       },
     });
     await tx.notification.createMany({
-      data: taskAssignees(task)
+      data: [
+        ...new Set([...taskAssignees(task), ...(await taskFollowerIds(task))]),
+      ]
         .filter((id) => id !== u.id)
         .map((userId) => ({
           userId,
@@ -407,11 +415,11 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
     }
     if (patch.archived !== undefined) {
       if (patch.archived !== true)
-        throw new HttpError(400, "Use restore on individual archived tasks");
+        throw new HttpError(400, "Use restore on individual deleted tasks");
       if (!manager && task.creatorId !== u.id)
         throw new HttpError(
           403,
-          "Only the creator or manager can archive this task",
+          "Only the creator or manager can delete this task",
         );
       if (
         (await db.timeEntry.count({
@@ -421,7 +429,7 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
           where: { parentTaskId: task.id, archived: false },
         }))
       )
-        throw new HttpError(409, "Stop task timers and archive subtasks first");
+        throw new HttpError(409, "Stop task timers and delete subtasks first");
       data.archived = true;
     }
     updates.push({ task, data });

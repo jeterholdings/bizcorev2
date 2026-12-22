@@ -100,6 +100,7 @@ test("consolidated executive screens preserve goals, decisions and source naviga
           ["My cross-center assignment"],
         );
         cleanup();
+        window.history.replaceState({}, "", "/");
       },
     );
     await t.test(
@@ -137,6 +138,7 @@ test("consolidated executive screens preserve goals, decisions and source naviga
         );
         assert.ok(screen.getByText("Prioritize retention this quarter"));
         cleanup();
+        window.history.replaceState({}, "", "/");
       },
     );
     await t.test(
@@ -161,7 +163,7 @@ test("consolidated executive screens preserve goals, decisions and source naviga
         });
         await waitFor(() => assert.ok(document.activeElement === target));
         assert.equal(
-          screen.queryByRole("dialog", { name: "Assignment details" }),
+          screen.queryByRole("dialog", { name: "Task details" }),
           null,
         );
         fireEvent.click(
@@ -169,8 +171,9 @@ test("consolidated executive screens preserve goals, decisions and source naviga
             name: "Open assignment: My cross-center assignment",
           }),
         );
-        await screen.findByRole("dialog", { name: "Assignment details" });
+        await screen.findByRole("dialog", { name: "Task details" });
         cleanup();
+        window.history.replaceState({}, "", "/");
       },
     );
     await t.test(
@@ -207,6 +210,7 @@ test("consolidated executive screens preserve goals, decisions and source naviga
         );
         assert.ok(screen.getByRole("button", { name: "Increase retention" }));
         cleanup();
+        window.history.replaceState({}, "", "/");
       },
     );
     await t.test(
@@ -237,6 +241,7 @@ test("consolidated executive screens preserve goals, decisions and source naviga
         assert.ok(!within(panel).queryByLabelText("Measurable target"));
         assert.ok(within(panel).getByText("Retain 90% of customers"));
         cleanup();
+        window.history.replaceState({}, "", "/");
       },
     );
   } finally {

@@ -546,13 +546,13 @@ export function OperationsRecordEditor({
                       record.status === "Rejected" ? "Draft" : record.status,
                     archived: !record.archived,
                   },
-                  record.archived ? "Record restored" : "Record archived",
+                  record.archived ? "Record restored" : "Record deleted",
                 )
               )
                 close();
             }}
           >
-            {record.archived ? "Restore" : "Archive"}
+            {record.archived ? "Restore" : "Delete"}
           </button>
         )}
         <button type="button" onClick={close}>
