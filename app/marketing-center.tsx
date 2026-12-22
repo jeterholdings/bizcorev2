@@ -124,7 +124,7 @@ export function MarketingCenter({
               onChange={(e) => setArchived(e.target.value === "true")}
             >
               <option value="false">Current</option>
-              <option value="true">Archived</option>
+              <option value="true">Deleted</option>
             </select>
           </label>
         </div>

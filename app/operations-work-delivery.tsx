@@ -166,7 +166,9 @@ export function OperationsWorkDelivery({
                 onChange={(event) => setScope(event.target.value)}
               >
                 {["Current", "Completed", "All", "Archived"].map((value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {value === "Archived" ? "Deleted" : value}
+                  </option>
                 ))}
               </select>
             </label>

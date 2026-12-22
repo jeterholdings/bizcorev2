@@ -90,10 +90,7 @@ test("Task breakdown, review, archive, and status configuration controls send co
       }),
     );
     assert.ok(screen.getByText(/Complete the task now/));
-    assert.equal(
-      screen.queryByRole("button", { name: "Delete / archive task" }),
-      null,
-    );
+    assert.equal(screen.queryByRole("button", { name: "Delete task" }), null);
     fireEvent.click(screen.getByRole("button", { name: "Add checklist item" }));
     fireEvent.change(screen.getByLabelText("Checklist 1"), {
       target: { value: "Draft copy" },
@@ -148,9 +145,7 @@ test("Task breakdown, review, archive, and status configuration controls send co
         .required,
       true,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete / archive task" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
     assert.equal(calls[3].body.archived, true);
     cleanup();
     render(

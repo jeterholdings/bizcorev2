@@ -1,4 +1,5 @@
 "use client";
+import { deletionLabel } from "../lib/deletion-label";
 import { DateInput } from "./date-input";
 import {
   formatDateText,
@@ -27,7 +28,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Settings2,
-  Archive,
+  Trash2,
   GripVertical,
   Link2,
   Tag,
@@ -254,7 +255,9 @@ export function TaskWorkspace({
     data,
     search,
   );
-  const selectedTasks = visible.filter((task) => selected.includes(task.id));
+  const selectedTasks = visible.filter(
+    (task) => selected.includes(task.id) && !task.reviewAccessOnly,
+  );
   const person = (id: string) =>
     data.users.find((user) => user.id === id)?.name ?? "Former member";
   const columnName = (id: string) =>
@@ -282,6 +285,7 @@ export function TaskWorkspace({
     return value == null || value === "" ? "—" : formatDateText(value);
   };
   const updateTask = async (task: Task, field: string, value: FieldValue) => {
+    if (task.reviewAccessOnly) return null;
     let result;
     if (
       field.startsWith("custom:") ||
@@ -446,7 +450,7 @@ export function TaskWorkspace({
           }}
           aria-label={`Status for ${task.title}`}
           value={task.statusLabel || task.status}
-          disabled={archived}
+          disabled={archived || task.reviewAccessOnly}
           onChange={(next) => void updateTask(task, "status", next)}
           onManage={() => setPanel("Task statuses")}
         />
@@ -457,7 +461,7 @@ export function TaskWorkspace({
           className={`task-inline-select priority-${task.priority.toLowerCase()}`}
           aria-label={`Priority for ${task.title}`}
           value={task.priority}
-          disabled={busy || archived || !manager(task)}
+          disabled={busy || archived || task.reviewAccessOnly || !manager(task)}
           onChange={(e) => void updateTask(task, "priority", e.target.value)}
         >
           {["Low", "Normal", "High", "Critical"].map((value) => (
@@ -496,7 +500,7 @@ export function TaskWorkspace({
           type="date"
           aria-label={`${columnName(field)} for ${task.title}`}
           value={String(taskValue(task, field, data) ?? "").slice(0, 10)}
-          disabled={busy || archived || !manager(task)}
+          disabled={busy || archived || task.reviewAccessOnly || !manager(task)}
           onChange={(e) => void updateTask(task, field, e.target.value)}
         />
       );
@@ -517,7 +521,7 @@ export function TaskWorkspace({
             value={cellDraft}
             values={task.customFields}
             data={data}
-            disabled={busy || archived}
+            disabled={busy || archived || task.reviewAccessOnly}
             onChange={setCellDraft}
           />
           <button
@@ -533,7 +537,12 @@ export function TaskWorkspace({
     return (
       <button
         className="cell-value"
-        disabled={!custom || archived || custom.type === "formula"}
+        disabled={
+          !custom ||
+          archived ||
+          task.reviewAccessOnly ||
+          custom.type === "formula"
+        }
         onClick={() => {
           setCellDraft(
             custom ? (task.customFields?.[custom.id] ?? null) : null,
@@ -673,7 +682,7 @@ export function TaskWorkspace({
             {rows.map((task) => (
               <tr
                 key={task.id}
-                draggable={!archived}
+                draggable={!archived && !task.reviewAccessOnly}
                 onDragStart={(event) => {
                   event.dataTransfer.setData(
                     "application/bizcore-task",
@@ -707,6 +716,7 @@ export function TaskWorkspace({
                   <input
                     type="checkbox"
                     aria-label={`Select ${task.title}`}
+                    disabled={task.reviewAccessOnly}
                     checked={selected.includes(task.id)}
                     onChange={(e) =>
                       setSelected(
@@ -882,7 +892,7 @@ export function TaskWorkspace({
         <span>
           {visible.length} tasks{personal ? " assigned to you" : ""}
         </span>
-        {archived && <span className="archive-label">Archived</span>}
+        {archived && <span className="archive-label">Deleted</span>}
         {view.filters.rules.length > 0 && (
           <button
             className="text-button"
@@ -899,7 +909,7 @@ export function TaskWorkspace({
               setSelected([]);
             }}
           >
-            {archived ? "Back to tasks" : "Archived"}
+            {archived ? "Back to tasks" : "Deleted"}
           </button>
           <button className="text-button" onClick={() => setPanel("Templates")}>
             Templates
@@ -975,8 +985,8 @@ export function TaskWorkspace({
             disabled={busy}
             onClick={() => void applyBulk({ archived: true })}
           >
-            <Archive size={13} />
-            Archive
+            <Trash2 size={13} />
+            Delete
           </button>
         </div>
       )}
@@ -1074,7 +1084,7 @@ export function TaskWorkspace({
                 {rows.map((task) => (
                   <article
                     className="task-board-card"
-                    draggable={!archived}
+                    draggable={!archived && !task.reviewAccessOnly}
                     onDragStart={() => setDragged(task.id)}
                     key={task.id}
                   >
@@ -1085,6 +1095,7 @@ export function TaskWorkspace({
                       <input
                         type="checkbox"
                         aria-label={`Select ${task.title}`}
+                        disabled={task.reviewAccessOnly}
                         checked={selected.includes(task.id)}
                         onChange={(e) =>
                           setSelected(
@@ -1356,7 +1367,7 @@ export function TaskWorkspace({
                   <span>
                     <b>{entry.task.title}</b>
                     <small>
-                      {person(entry.actorId)} · {entry.action}
+                      {person(entry.actorId)} · {deletionLabel(entry.action)}
                     </small>
                   </span>
                   <time>{formatDateTime(new Date(entry.createdAt))}</time>

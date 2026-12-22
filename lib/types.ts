@@ -24,7 +24,34 @@ export type Business = {
   industryConfigVersion?: number;
   description: string;
 };
+export type TaskReviewRequest = {
+  id: string;
+  taskId: string;
+  requesterId: string;
+  reviewerId: string;
+  instructions: string;
+  links: string[];
+  dueDate: string | null;
+  status: "Pending" | "Reviewed" | "Declined" | "Cancelled";
+  response: string;
+  respondedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+};
 export type Task = {
+  reviewAccessOnly?: boolean;
+  reviewRequests?: TaskReviewRequest[];
+  following?: boolean;
+  favorite?: boolean;
+  attachments?: {
+    id: string;
+    name: string;
+    mime: string;
+    size: number;
+    uploadedBy: string;
+    createdAt: string;
+  }[];
   requiresReview?: boolean;
   reviewerId?: string | null;
   customFields?: Record<string, import("./task-customization").FieldValue>;
@@ -85,6 +112,13 @@ export type Task = {
     body: string;
     createdAt: string;
     mentionIds?: string[];
+    parentId?: string | null;
+    assigneeId?: string | null;
+    resolvedAt?: string | null;
+    resolvedById?: string | null;
+    reactions?: Record<string, string[]>;
+    version?: number;
+    updatedAt?: string;
   }[];
 };
 export type WorkRecord = {

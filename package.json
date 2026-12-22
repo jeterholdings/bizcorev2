@@ -8,7 +8,7 @@
     "start": "next start --hostname 127.0.0.1",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui && npm run test:navigation && npm run test:atd-ui && npm run test:executive && npm run test:operations-center && npm run test:centers && npm run test:tasks && npm run test:personal-workspace && npm run test:customization && npm run test:dates && npm run test:task-completion && npm run test:custom-statuses",
+    "test": "npm run test:api && npm run test:revisions && npm run test:businesses && npm run test:atd && npm run test:ui && npm run test:planning && npm run test:leads && npm run test:operations && npm run test:operations-ui && npm run test:navigation && npm run test:atd-ui && npm run test:executive && npm run test:operations-center && npm run test:centers && npm run test:tasks && npm run test:personal-workspace && npm run test:customization && npm run test:dates && npm run test:task-completion && npm run test:custom-statuses && npm run test:task-popup",
     "typecheck": "tsc --noEmit",
     "test:ui": "tsx --test tests/interface.test.tsx",
     "test:api": "tsx --test tests/workflows.test.ts",
@@ -45,7 +45,9 @@
     "test:customization": "node --import tsx --test tests/workspace-customization.test.ts tests/workspace-customization-interface.test.tsx",
     "test:dates": "node --import tsx --test tests/date-format.test.ts tests/date-input-interface.test.tsx",
     "test:task-completion": "node --import tsx --test tests/task-completion.test.ts tests/task-completion-interface.test.tsx",
-    "test:custom-statuses": "node --import tsx --test tests/custom-task-statuses.test.ts tests/custom-task-statuses-interface.test.tsx tests/task-status-picker-interface.test.tsx"
+    "test:custom-statuses": "node --import tsx --test tests/custom-task-statuses.test.ts tests/custom-task-statuses-interface.test.tsx tests/task-status-picker-interface.test.tsx",
+    "test:task-popup": "node --import tsx --test tests/task-popup.test.ts tests/task-popup-interface.test.tsx tests/task-create-popup-interface.test.tsx tests/task-peer-reviews.test.ts tests/task-peer-review-interface.test.tsx",
+    "verify:task-popup": "node --import tsx scripts/verify-task-popup.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

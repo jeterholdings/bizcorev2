@@ -210,13 +210,11 @@ try {
   await procedure
     .getByRole("button", { name: "Start work from process", exact: true })
     .click();
-  dialog = page.getByRole("dialog", { name: "Create assignment", exact: true });
+  dialog = page.getByRole("dialog", { name: "Create task", exact: true });
   await dialog.getByLabel("Center", { exact: true }).selectOption("Technology");
+  await dialog.getByLabel("Assigned to", { exact: true }).selectOption("tech");
   await dialog
-    .getByLabel("Accountable person", { exact: true })
-    .selectOption("tech");
-  await dialog
-    .getByRole("button", { name: "Save changes", exact: true })
+    .getByRole("button", { name: "Create task", exact: true })
     .click();
   await dialog.waitFor({ state: "hidden" });
   await page.screenshot({
@@ -230,7 +228,7 @@ try {
     .getByRole("row", { name: "Open Verify the outcome", exact: true })
     .click();
   dialog = page.getByRole("dialog", {
-    name: "Assignment details",
+    name: "Task details",
     exact: true,
   });
   assert.equal(
@@ -255,9 +253,7 @@ try {
     .getByRole("button", { name: "Complete step 2", exact: true })
     .click();
   await dialog.getByText("Evidence: Result checked", { exact: true }).waitFor();
-  await dialog
-    .getByRole("button", { name: "Close dialog", exact: true })
-    .click();
+  await dialog.getByRole("button", { name: "Close task", exact: true }).click();
   await nav
     .getByRole("button", { name: "Issues & risks", exact: true })
     .click();

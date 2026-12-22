@@ -156,7 +156,7 @@ export async function saveWorkspacePolicy(u: User, b: Record<string, unknown>) {
     if (outstanding.length)
       throw new HttpError(
         409,
-        `Resolve or archive outstanding work before disabling: ${outstanding
+        `Resolve or delete outstanding work before disabling: ${outstanding
           .slice(0, 5)
           .map((r) => r.title)
           .join(", ")}`,
@@ -221,6 +221,8 @@ export async function enforceWorkspaceAction(
       "tasks",
       "process-check",
       "comments",
+      "task-comment",
+      "task-attachment-remove",
       "time",
       "task-archive",
       "task-breakdown",

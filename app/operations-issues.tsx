@@ -110,7 +110,9 @@ export function OperationsIssues({
                 onChange={(event) => setScope(event.target.value)}
               >
                 {["Open", "Closed", "All", "Archived"].map((value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {value === "Archived" ? "Deleted" : value}
+                  </option>
                 ))}
               </select>
             </label>

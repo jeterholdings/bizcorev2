@@ -7,13 +7,20 @@ export function TaskProcessChecklist({
   busy,
   error,
   save,
+  evidenceDraft,
+  onEvidenceChange,
 }: {
   task: Task;
   busy: boolean;
   error: string;
   save: ExecutiveSave;
+  evidenceDraft?: Record<string, string>;
+  onEvidenceChange?: (values: Record<string, string>) => void;
 }) {
-  const [evidence, setEvidence] = useState<Record<string, string>>({});
+  const [localEvidence, setLocalEvidence] = useState<Record<string, string>>(
+    {},
+  );
+  const evidence = evidenceDraft ?? localEvidence;
   const steps = task.processSteps ?? [],
     locked = ["In review", "Done", "Cancelled"].includes(task.status);
   if (!steps.length) return null;
@@ -57,10 +64,15 @@ export function TaskProcessChecklist({
                   value={evidence[step.id] ?? step.evidence}
                   disabled={locked || !ready || busy}
                   onChange={(event) =>
-                    setEvidence((current) => ({
-                      ...current,
-                      [step.id]: event.target.value,
-                    }))
+                    onEvidenceChange
+                      ? onEvidenceChange({
+                          ...evidence,
+                          [step.id]: event.target.value,
+                        })
+                      : setLocalEvidence((current) => ({
+                          ...current,
+                          [step.id]: event.target.value,
+                        }))
                   }
                 />
               </label>

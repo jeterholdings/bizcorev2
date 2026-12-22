@@ -284,13 +284,13 @@ export function ScheduleWorkspace({ data, save, busy, error }: Props) {
                       await save(
                         "calendar-series",
                         { ...entry, archived: true },
-                        "Calendar series archived",
+                        "Calendar series deleted",
                       )
                     )
                       setEditor(undefined);
                   }}
                 >
-                  Archive series
+                  Delete series
                 </button>
               )}
               <button className="primary" type="submit" disabled={busy}>

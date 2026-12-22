@@ -1,7 +1,8 @@
 "use client";
+import { deletionLabel, deletionNotification } from "../lib/deletion-label";
 import { DateInput } from "./date-input";
 import { formatDateText, formatDate, formatDateTime } from "../lib/date-format";
-import { TaskCollaboration, TaskStatusSettings } from "./task-collaboration";
+import { TaskStatusSettings } from "./task-collaboration";
 import {
   taskAssignees,
   taskStatusLabel,
@@ -24,7 +25,9 @@ import {
 } from "./page-hero";
 import { TaskStatusPicker } from "./task-status";
 import { TaskWorkspace } from "./task-workspace";
-import { TaskProperties } from "./task-properties";
+import { TaskDetailPopup } from "./task-detail-popup";
+import { TaskReviewInbox } from "./task-review-panel";
+import { TaskCreatePopup } from "./task-create-popup";
 import { PeopleWorkflows } from "./people-workflows";
 import { WorkspaceConfiguration } from "./workspace-configuration";
 import { moduleEnabled } from "@/lib/workspace-capabilities";
@@ -280,7 +283,6 @@ import {
 } from "./operations-work-delivery";
 import { OperationsProcesses } from "./operations-processes";
 import { OperationsIssues } from "./operations-issues";
-import { TaskProcessChecklist } from "./task-process-checklist";
 import {
   isProject,
   projectModule,
@@ -387,7 +389,16 @@ function WorkspaceApp({
           setPage("Overview");
           setPersonalWork(false);
           setDialog(null);
-          setTaskId(null);
+          const linkedTask = new URLSearchParams(window.location.search).get(
+            "task",
+          );
+          setTaskId(
+            [...d.tasks, ...(d.archivedTasks ?? [])].some(
+              (task: Task) => task.id === linkedTask,
+            )
+              ? linkedTask
+              : null,
+          );
           setSearch("");
           setStatusFilter("");
           setBusinessFilter("");
@@ -442,10 +453,36 @@ function WorkspaceApp({
     [],
   );
   useEffect(() => {
-    reload(true);
+    const linkedBusiness = new URLSearchParams(window.location.search).get(
+      "business",
+    );
+    reload(true, linkedBusiness || undefined);
     const timer = setInterval(() => reload(), 12000);
     return () => clearInterval(timer);
   }, [reload]);
+  useEffect(() => {
+    const onPop = () => {
+      const id = new URLSearchParams(window.location.search).get("task");
+      if (id) setTaskId(id);
+      else window.dispatchEvent(new Event("bizcore:close-task"));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    if (!data) return;
+    const url = new URL(window.location.href);
+    const previous = url.searchParams.get("task");
+    if (taskId === previous) return;
+    if (taskId) {
+      url.searchParams.set("task", taskId);
+      url.searchParams.set("business", data.activeBusinessId);
+      window.history.pushState({}, "", url);
+    } else {
+      url.searchParams.delete("task");
+      window.history.replaceState({}, "", url);
+    }
+  }, [taskId, data?.activeBusinessId]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(() => setToast(""), 4500);
@@ -576,6 +613,17 @@ function WorkspaceApp({
       return null;
     } finally {
       setBusy(false);
+    }
+  }
+  async function saveTaskPopup(action: string, body: unknown) {
+    try {
+      const result = await request(action, body);
+      await reload();
+      return result;
+    } catch (error) {
+      // Refresh conflicting versions, while the popup keeps its local drafts.
+      if ((error as { status?: number }).status === 409) await reload();
+      throw error;
     }
   }
   const navigate = (p: string) => {
@@ -1234,6 +1282,7 @@ function WorkspaceApp({
                     value={t.statusLabel || t.status}
                     disabled={
                       busy ||
+                      t.reviewAccessOnly ||
                       t.archived ||
                       !(taskAssignees(t).includes(u.id) || exec || manages(u))
                     }
@@ -1764,6 +1813,9 @@ function WorkspaceApp({
               </button>
             </div>
           )}
+          {["Overview", "Center Home", "My work", "Tasks & Workload"].includes(
+            page,
+          ) && <TaskReviewInbox data={data} openTask={setTaskId} />}
           {!["Overview", "Center Home", "Inbox", "Calendar"].includes(page) &&
             !personalWork &&
             !executiveGoalPage &&
@@ -2745,7 +2797,7 @@ function WorkspaceApp({
                         key={notification.id}
                         onClick={() => openNotification(notification)}
                       >
-                        <p>{notification.title}</p>
+                        <p>{deletionNotification(notification.title)}</p>
                         <small>{timeLabel(notification.createdAt)}</small>
                       </button>
                     ))}
@@ -2851,7 +2903,7 @@ function WorkspaceApp({
                     className={showArchived ? "selected" : ""}
                     onClick={() => setShowArchived(!showArchived)}
                   >
-                    {showArchived ? "Show active" : "Show archived"}
+                    {showArchived ? "Show active" : "Show deleted"}
                   </button>
                   <button
                     onClick={() =>
@@ -2947,7 +2999,7 @@ function WorkspaceApp({
                 <Empty
                   title={
                     showArchived
-                      ? "No archived records"
+                      ? "No deleted records"
                       : `Start your ${page.toLowerCase()}`
                   }
                   detail="Create a record with a clear owner and business context. Your updates are shared with the right people."
@@ -3105,7 +3157,7 @@ function WorkspaceApp({
                         <tr key={a.id}>
                           <td>{timeLabel(a.createdAt)}</td>
                           <td>{personName(a.actorId)}</td>
-                          <td>{a.action}</td>
+                          <td>{deletionLabel(a.action)}</td>
                           <td>{a.details}</td>
                         </tr>
                       ))}
@@ -3261,7 +3313,7 @@ function WorkspaceApp({
               key={n.id}
               onClick={() => openNotification(n)}
             >
-              <p>{n.title}</p>
+              <p>{deletionNotification(n.title)}</p>
               <small>{timeLabel(n.createdAt)}</small>
             </button>
           ))}
@@ -3269,232 +3321,74 @@ function WorkspaceApp({
         </div>
       )}
       {activeTask && (
-        <SidePanel title="Assignment details" close={() => setTaskId(null)}>
-          <div className="detail-content">
-            <div className="row between">
-              <Badge value={activeTask.statusLabel || activeTask.status} />
-              {activeTask.archived && (
-                <span className="subtle-tag">Archived</span>
-              )}
-              <span className="subtle-tag">{activeTask.center} Center</span>
-            </div>
-            <h2>{activeTask.title}</h2>
-            <p className="preserve">
-              {activeTask.description || "No delivery notes added yet."}
-            </p>
-            <dl className="detail-grid">
-              <div>
-                <dt>Assigned to</dt>
-                <dd>{taskAssignees(activeTask).map(personName).join(", ")}</dd>
-              </div>
-              <div>
-                <dt>Assigned by</dt>
-                <dd>{personName(activeTask.creatorId)}</dd>
-              </div>
-              <div>
-                <dt>Business</dt>
-                <dd>{businessName(activeTask.businessId)}</dd>
-              </div>
-              <div>
-                <dt>Target date</dt>
-                <dd className={overdue(activeTask) ? "danger" : ""}>
-                  {dateLabel(activeTask.dueDate)}
-                </dd>
-              </div>
-              <div>
-                <dt>Estimate</dt>
-                <dd>{activeTask.estimatedHours} hours</dd>
-              </div>
-              <div>
-                <dt>Priority</dt>
-                <dd>{activeTask.priority}</dd>
-              </div>
-            </dl>
-            {activeTask.evidence && (
-              <a
-                href={activeTask.evidence}
-                target="_blank"
-                rel="noreferrer"
-                className="evidence-link"
-              >
-                Open delivery evidence ↗
-              </a>
-            )}
-            <div className="detail-actions">
-              {!activeTask.archived && (
-                <button
-                  className="primary"
-                  onClick={() => {
-                    setDialog({ kind: "task", item: activeTask });
-                    setTaskId(null);
-                  }}
-                >
-                  Update assignment
-                </button>
-              )}
-              {!activeTask.archived &&
-                activeTask.status === "In review" &&
-                canAcceptTask(u, activeTask) && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      save(
-                        "task-review",
-                        {
-                          id: activeTask.id,
-                          version: activeTask.version,
-                          outcome: "Accepted",
-                        },
-                        "Task completed after CEO review",
-                      )
-                    }
-                  >
-                    Complete task
-                  </button>
-                )}
-              <button
-                disabled={busy || !!activeTimer || activeTask.archived}
-                onClick={() =>
-                  save("time", { taskId: activeTask.id }, "Timer started")
-                }
-              >
-                ◷ Track time
-              </button>
-            </div>
-            <TaskProperties
-              key={`properties-${activeTask.id}-${activeTask.version}`}
-              task={activeTask}
-              data={data}
-              busy={busy}
-              save={save}
-              openTask={setTaskId}
-            />
-            <TaskCollaboration
-              key={`collaboration-${activeTask.id}-${activeTask.version}`}
-              task={activeTask}
-              data={data}
-              busy={busy}
-              save={save}
-              openTask={setTaskId}
-            />
-            {!activeTask.archived && (
-              <TaskProcessChecklist
-                key={`${activeTask.id}-${activeTask.version}`}
-                task={activeTask}
-                busy={busy}
-                error={error}
-                save={save}
-              />
-            )}
-            {data.records.some(
-              (record) =>
-                isProject(record) &&
-                linkedIds(record.fields.linkedTaskIds).includes(activeTask.id),
-            ) && (
-              <section className="panel padded">
-                <h3>Supporting projects</h3>
-                <div className="row">
-                  {data.records
-                    .filter(
-                      (record) =>
-                        isProject(record) &&
-                        linkedIds(record.fields.linkedTaskIds).includes(
-                          activeTask.id,
-                        ),
-                    )
-                    .map((record) => (
-                      <button
-                        key={record.id}
-                        onClick={() => {
-                          setTaskId(null);
-                          openOperationsRecord(record);
-                        }}
-                      >
-                        {record.title}
-                      </button>
-                    ))}
-                </div>
-              </section>
-            )}
-            <section className="discussion">
-              <h3>
-                Discussion <span>{activeTask.comments.length}</span>
-              </h3>
-              {activeTask.comments.map((c) => (
-                <article className="comment" key={c.id}>
-                  <Avatar person={person(c.authorId)} small />
-                  <div>
-                    <b>{personName(c.authorId)}</b>
-                    <small>{timeLabel(c.createdAt)}</small>
-                    <p className="preserve">{c.body}</p>
-                    {!!c.mentionIds?.length && (
-                      <small>
-                        Mentioned: {c.mentionIds.map(personName).join(", ")}
-                      </small>
-                    )}
-                  </div>
-                </article>
-              ))}
-              {!activeTask.archived && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const form = e.currentTarget;
-                    const values = new FormData(form);
-                    const body = values.get("body");
-                    const result = await save(
-                      "comments",
-                      {
-                        taskId: activeTask.id,
-                        body,
-                        mentionIds: values.getAll("mentionIds"),
-                      },
-                      "Comment shared",
+        <TaskDetailPopup
+          task={activeTask}
+          data={data}
+          save={saveTaskPopup}
+          close={() => setTaskId(null)}
+          openTask={setTaskId}
+          refresh={() => reload()}
+          upload={(id, file, progress) =>
+            new Promise((resolve, reject) => {
+              const form = new FormData();
+              form.set("taskId", id);
+              form.set("file", file);
+              const xhr = new XMLHttpRequest();
+              xhr.open("POST", "/api/task-files");
+              xhr.setRequestHeader("X-BizCore-Business", data.activeBusinessId);
+              xhr.timeout = 60000;
+              xhr.upload.onprogress = (event) => {
+                if (event.lengthComputable)
+                  progress(Math.round((event.loaded / event.total) * 100));
+              };
+              xhr.onerror = () =>
+                reject(
+                  new Error("Upload failed. Check your connection and retry."),
+                );
+              xhr.ontimeout = () =>
+                reject(new Error("Upload timed out. Retry your file."));
+              xhr.onload = () => {
+                try {
+                  const result = JSON.parse(xhr.responseText);
+                  if (xhr.status < 200 || xhr.status >= 300)
+                    reject(
+                      new Error(result.error || "Upload failed. Try again."),
                     );
-                    if (result) form.reset();
-                  }}
-                >
-                  <Input label="Add an update">
-                    <textarea
-                      name="body"
-                      required
-                      rows={3}
-                      placeholder="Share progress, ask a question, or explain a blocker…"
-                    />
-                  </Input>
-                  <Input
-                    label="Mention team members"
-                    hint="Select one or more people who can access this task. Emojis can be included in your update."
-                  >
-                    <select
-                      multiple
-                      name="mentionIds"
-                      aria-label="Mention team members"
-                    >
-                      {data.users
-                        .filter(
-                          (member) =>
-                            member.active &&
-                            member.id !== u.id &&
-                            canTask(member, activeTask),
-                        )
-                        .map((member) => (
-                          <option key={member.id} value={member.id}>
-                            {member.name}
-                          </option>
-                        ))}
-                    </select>
-                  </Input>
-                  <button className="primary" disabled={busy}>
-                    Post update
-                  </button>
-                </form>
-              )}
-            </section>
-          </div>
-        </SidePanel>
+                  else {
+                    progress(100);
+                    resolve(result);
+                  }
+                } catch {
+                  reject(new Error("Upload failed. Try again."));
+                }
+              };
+              xhr.send(form);
+            })
+          }
+          openProject={(id) => {
+            const project = data.records.find((record) => record.id === id);
+            if (project) {
+              setTaskId(null);
+              openOperationsRecord(project);
+            }
+          }}
+        />
       )}
-      {dialog && (
+      {dialog?.kind === "task" && !dialog.item && (
+        <TaskCreatePopup
+          key={`${data.activeBusinessId}-${dialog.processRunKey ?? dialog.project?.id ?? "new"}`}
+          data={data}
+          center={center}
+          sourceProject={dialog.project}
+          sourceProcess={dialog.process}
+          processRunKey={dialog.processRunKey}
+          busy={busy}
+          error={error}
+          save={save}
+          close={close}
+        />
+      )}
+      {dialog && !(dialog.kind === "task" && !dialog.item) && (
         <SidePanel
           title={
             dialog.kind === "approval" && dialog.requestKind === "Escalation"
@@ -4640,11 +4534,11 @@ function FormContent({
                   archived: !r.archived,
                   status: r.status === "Rejected" ? "Draft" : r.status,
                 },
-                r.archived ? "Record restored" : "Record archived",
+                r.archived ? "Record restored" : "Record deleted",
               )
             }
           >
-            {r.archived ? "Restore" : "Archive"}
+            {r.archived ? "Restore" : "Delete"}
           </button>
         )}
         <button type="button" onClick={close}>

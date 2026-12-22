@@ -241,7 +241,7 @@ export async function revisionMutation(
       if (stage !== "Client" && previousLead?.stage === "Converted")
         fail(
           409,
-          "Converted clients retain their pipeline history. Archive the contact to close the relationship",
+          "Converted clients retain their pipeline history. Delete the contact to close the relationship",
         );
       if (stage !== "Client" || previousLead) {
         const pipelineStage =

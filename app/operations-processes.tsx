@@ -32,7 +32,7 @@ export function OperationsProcesses({
     primary: canManageOperations(data.user)
       ? { label: "New process", icon: "plus", onClick: () => setEditor("new") }
       : undefined,
-    secondary: { label: "Archived processes", onClick: () => setArchive(true) },
+    secondary: { label: "Deleted processes", onClick: () => setArchive(true) },
   });
   const [query, setQuery] = useState(""),
     [archive, setArchive] = useState(false),
@@ -77,7 +77,7 @@ export function OperationsProcesses({
             />
           </label>
           <button onClick={() => setArchive(!archive)}>
-            {archive ? "Show current processes" : "Show archived processes"}
+            {archive ? "Show current processes" : "Show deleted processes"}
           </button>
         </div>
         {visible.map((record) => {

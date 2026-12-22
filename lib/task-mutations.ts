@@ -4,6 +4,7 @@ import {
 } from "./task-customization";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
+import { taskFollowerIds } from "./task-popup-service";
 import {
   businessId,
   currentBusiness,
@@ -175,19 +176,19 @@ export async function taskMutation(
     ))
       throw new HttpError(
         403,
-        "Only the creator or a manager can archive this task",
+        "Only the creator or a manager can delete this task",
       );
     if (typeof b.archived !== "boolean")
-      throw new HttpError(400, "Choose archive or restore");
+      throw new HttpError(400, "Choose delete or restore");
     if (await db.timeEntry.count({ where: { taskId: task.id, endedAt: null } }))
-      throw new HttpError(409, "Stop active task timers before archiving");
+      throw new HttpError(409, "Stop active task timers before deleting");
     if (
       b.archived &&
       (await db.task.count({
         where: { parentTaskId: task.id, archived: false },
       }))
     )
-      throw new HttpError(409, "Archive this task's subtasks first");
+      throw new HttpError(409, "Delete this task's subtasks first");
     if (
       !b.archived &&
       task.parentTaskId &&
@@ -197,7 +198,7 @@ export async function taskMutation(
     )
       throw new HttpError(409, "Restore the parent task first");
     data = { archived: b.archived };
-    title = b.archived ? "Task archived" : "Task restored";
+    title = b.archived ? "Task deleted" : "Task restored";
     details = task.title;
   } else if (action === "task-breakdown") {
     if (["Done", "In review", "Cancelled"].includes(task.status))
@@ -241,7 +242,11 @@ export async function taskMutation(
   } else throw new HttpError(400, "Unknown task action");
   // Resolve recipients before writing, including membership and scope checks for shared work.
   const recipients: string[] = [];
-  for (const id of new Set([...taskAssignees(task), task.creatorId])) {
+  for (const id of new Set([
+    ...taskAssignees(task),
+    task.creatorId,
+    ...(await taskFollowerIds(task)),
+  ])) {
     if (id === u.id) continue;
     try {
       const member = await businessMember(id);

@@ -114,7 +114,7 @@ export function WorkspaceConfiguration({
           ))}
           <p>
             Disabling stops new activity and removes daily navigation.
-            Outstanding records must be resolved or archived first. Historical
+            Outstanding records must be resolved or deleted first. Historical
             access remains below, and capabilities can be re-enabled.
           </p>
           <details>
@@ -232,7 +232,7 @@ export function WorkspaceConfiguration({
         </>
       )}
       <details>
-        <summary>Capability archive</summary>
+        <summary>Deleted capabilities</summary>
         <p>
           Historical records from disabled functions retain their original
           permissions.
