@@ -1984,13 +1984,21 @@ function WorkspaceApp({
               <div key={data.activeBusinessId}>
                 <AtdCeoWorkspace
                   businessId={data.activeBusinessId}
+                  onNavigate={(page) => {
+                    setCenter(
+                      page === "Tax Finance" ? "Finance" : "Operations",
+                    );
+                    navigate(page);
+                  }}
                   onSetup={() => {
                     setCenter("Executive");
                     navigate("Integration Controls");
                   }}
                 />
                 <details className="panel padded">
-                  <summary>Operational summary and connection status</summary>
+                  <summary>
+                    Legacy operational summary and connection status
+                  </summary>
                   <AtdConsole businessId={data.activeBusinessId} />
                 </details>
               </div>

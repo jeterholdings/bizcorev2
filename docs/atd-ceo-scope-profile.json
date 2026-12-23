@@ -1,0 +1,52 @@
+{
+  "status": "proposed; approval required before production activation",
+  "actor": "existing mapped ATD CEO only",
+  "readScopes": [
+    "tax.ceo.appointments.read",
+    "tax.ceo.audit",
+    "tax.ceo.clients.read",
+    "tax.ceo.connect.read",
+    "tax.ceo.invitations.read",
+    "tax.ceo.messages.read",
+    "tax.ceo.migration",
+    "tax.ceo.migration.details.read",
+    "tax.ceo.notifications.read",
+    "tax.ceo.preferences.read",
+    "tax.ceo.preview.read",
+    "tax.ceo.read",
+    "tax.ceo.requests.read",
+    "tax.ceo.resources.read",
+    "tax.ceo.team.read",
+    "tax.ceo.training.read",
+    "tax.documents.read"
+  ],
+  "optionalWriteScopes": [
+    "tax.ceo.appointments.write",
+    "tax.ceo.clients.write",
+    "tax.ceo.connect.write",
+    "tax.ceo.invitations.write",
+    "tax.ceo.mappings.write",
+    "tax.ceo.messages.write",
+    "tax.ceo.migration.write",
+    "tax.ceo.notifications.write",
+    "tax.ceo.preferences.write",
+    "tax.ceo.requests.write",
+    "tax.ceo.resources.write",
+    "tax.ceo.training.write",
+    "tax.team.manage"
+  ],
+  "excluded": [
+    "tax.read",
+    "tax.transmit",
+    "tax.finance.confirm",
+    "tax.documents.write",
+    "tax.compliance.request",
+    "tax.signatures.request"
+  ],
+  "notes": [
+    "No role delegation or impersonation.",
+    "No source business action executes during deployment.",
+    "tax.team.manage permits staff creation, suspension/restoration and team assignment.",
+    "Connect qualification/supplement records do not execute payment transfers."
+  ]
+}

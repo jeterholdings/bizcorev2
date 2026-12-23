@@ -244,3 +244,116 @@ export async function operationalRequest(
     );
   return result;
 }
+
+/** Streams a protected preview without exposing the actor token to the browser. */
+export async function operationalFileRequest(
+  user: User,
+  query: Record<string, string>,
+  expected: {
+    tenantId: string;
+    revision: number;
+    actorMappingId: string;
+    membershipId: string;
+    businessId: string;
+  },
+) {
+  await businessMember(user.id);
+  const [c, grant] = await Promise.all([
+    db.atdConnection.findUnique({ where: { businessId: businessId() } }),
+    db.atdActorGrant.findUnique({
+      where: {
+        businessId_userId: { businessId: businessId(), userId: user.id },
+      },
+    }),
+  ]);
+  if (
+    !c ||
+    !grant ||
+    c.state === "Access denied" ||
+    grant.connectionRevision !== c.revision
+  )
+    throw new HttpError(403, "Verify your own ATD actor connection");
+  pins(c.tenantId, c.remoteBusinessId);
+  if (
+    c.origin !== origin() ||
+    c.revision !== expected.revision ||
+    c.tenantId !== expected.tenantId ||
+    grant.actorMappingId !== expected.actorMappingId ||
+    grant.sourceMembershipId !== expected.membershipId
+  )
+    throw new HttpError(
+      409,
+      "Source connection changed; refresh before opening documents",
+    );
+  const token = await unseal({
+    ...c,
+    businessId: `${c.businessId}:${user.id}:${grant.actorMappingId}`,
+    sealedToken: grant.sealedToken,
+  });
+  const url = new URL("/api/integrations/bizcore/v2", c.origin);
+  url.searchParams.set("resource", "ceo-migration-documents");
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "x-bizcore-business": c.remoteBusinessId,
+    },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new HttpError(
+      response.status,
+      "ATD could not authorize or load this document",
+    );
+  }
+  const mime = response.headers.get("Content-Type")?.split(";")[0] ?? "";
+  const headerIdentity = {
+    "X-ATD-Tenant": expected.tenantId,
+    "X-ATD-Business": expected.businessId,
+    "X-ATD-Actor-Mapping": expected.actorMappingId,
+    "X-ATD-Membership": expected.membershipId,
+  };
+  const [current, currentGrant] = await Promise.all([
+    db.atdConnection.findUnique({ where: { businessId: businessId() } }),
+    db.atdActorGrant.findUnique({ where: { id: grant.id } }),
+  ]);
+  if (
+    !["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(
+      mime,
+    ) ||
+    Object.entries(headerIdentity).some(
+      ([k, v]) => response.headers.get(k) !== v,
+    ) ||
+    current?.revision !== c.revision ||
+    currentGrant?.revision !== grant.revision
+  ) {
+    await response.body?.cancel();
+    throw new HttpError(409, "Document identity or connection changed");
+  }
+  let size = 0;
+  const body = response.body?.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > 25 * 1024 * 1024) {
+          controller.error(Error("Document exceeds the preview size limit"));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  if (!body) throw new HttpError(502, "ATD returned an empty document");
+  return new Response(body, {
+    headers: {
+      "Content-Type": mime,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox",
+      "Content-Disposition": "inline",
+    },
+  });
+}

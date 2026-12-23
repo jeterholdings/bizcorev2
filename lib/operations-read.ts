@@ -31,6 +31,10 @@ export async function operationsRead(
   resource: string,
   query: URLSearchParams,
 ) {
+  if (resource === "ceo-receipts")
+    return (await import("./atd-workspace")).ceoWorkspaceReceipts(u);
+  if (resource === "ceo-workspace")
+    return (await import("./atd-workspace")).readCeoWorkspace(u, query);
   if (resource === "ceo-dashboard") return readCeoDashboard(u, query);
   if (resource === "ceo-report") return readCeoReport(u, query);
   if (resource === "ceo-access") return readCeoAccess(u);

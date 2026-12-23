@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CeoDashboardView } from "@/lib/atd-ceo-contract";
+import { nativeAtdDestination } from "@/lib/atd-native-navigation";
+import type { WorkbenchFeature } from "./atd-operations-workbench";
 import { ceoFinancialCards } from "@/lib/atd-ceo-contract";
 
 const money = (cents: number) =>
@@ -37,9 +39,11 @@ export function AtdCeoDashboard({
   businessId,
   onSetup,
   onReport,
+  onFeature,
 }: {
   businessId: string;
   onSetup: () => void;
+  onFeature?: (feature: WorkbenchFeature, target?: string) => void;
   onReport?: (
     kind: import("@/lib/atd-ceo-reports").CeoReportKind,
     year?: number,
@@ -144,6 +148,20 @@ export function AtdCeoDashboard({
       "/tax-doctor-stats": "doctor-stats",
     } as const;
     const report = reports[path.split("?")[0] as keyof typeof reports];
+    const destination = nativeAtdDestination(path, origin);
+    if (onFeature && destination)
+      return (
+        <button
+          onClick={() =>
+            onFeature(
+              destination.feature as WorkbenchFeature,
+              destination.target,
+            )
+          }
+        >
+          {label}
+        </button>
+      );
     return onReport && report ? (
       <button onClick={() => onReport(report, f?.year)}>{label}</button>
     ) : (
@@ -264,8 +282,8 @@ export function AtdCeoDashboard({
               ))}
             </nav>
             <p>
-              Reports open here. Other ATD links use normal ATD sign-in.
-              Navigation does not submit changes.
+              Open reports and ATD work directly in this workspace. Navigation
+              does not submit changes.
             </p>
           </section>
           <section className="panel padded">
@@ -374,13 +392,23 @@ export function AtdCeoDashboard({
                 <ul>
                   {w.attention.map((row) => (
                     <li key={row.id}>
-                      <a
-                        href={clientLink(row.clientMembershipId, row.taxYear)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {row.clientName} · {row.taxYear} ↗
-                      </a>
+                      {onFeature ? (
+                        <button
+                          onClick={() =>
+                            onFeature("clients", row.clientMembershipId)
+                          }
+                        >
+                          {row.clientName} · {row.taxYear}
+                        </button>
+                      ) : (
+                        <a
+                          href={clientLink(row.clientMembershipId, row.taxYear)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {row.clientName} · {row.taxYear} ↗
+                        </a>
+                      )}
                       <p>
                         {row.status.replaceAll("_", " ")} ·{" "}
                         {row.issues.join(" · ")}
@@ -398,21 +426,26 @@ export function AtdCeoDashboard({
                 <ul>
                   {w.appointments.map((row) => (
                     <li key={row.id}>
-                      <a
-                        href={`${clientLink(row.clientMembershipId, row.taxYear)}#overview`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {row.title} ↗
-                      </a>
+                      {onFeature ? (
+                        <button onClick={() => onFeature("appointments")}>
+                          {row.title}
+                        </button>
+                      ) : (
+                        <a
+                          href={`${clientLink(row.clientMembershipId, row.taxYear)}#overview`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {row.title} ↗
+                        </a>
+                      )}
                       <p>{utc(row.at)}</p>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p>
-                  No upcoming meetings. Schedule a meeting from a client profile
-                  in ATD.
+                  No upcoming meetings. Use Client appointments to schedule one.
                 </p>
               )}
             </section>
