@@ -13,6 +13,7 @@ import {
   scheduleOccurrences,
 } from "@/lib/schedule";
 import { canCenter, manages } from "@/lib/config";
+import { creativeAsset, drivePreviewUrl } from "@/lib/creative-media";
 
 export type RecordDraft = {
   module: string;
@@ -30,28 +31,52 @@ export type Save = (
 
 export function ContentPreview({ record }: { record: WorkRecord }) {
   const f = record.fields;
-  const asset = /^https?:\/\//.test(String(f.asset ?? ""))
-    ? String(f.asset)
-    : "";
+  const asset = creativeAsset(f.asset);
+  const drivePreview = drivePreviewUrl(asset);
+  const [failedAsset, setFailedAsset] = useState("");
   return (
     <div className="creative-preview">
       {asset && (
         <div className="media-preview">
-          {f.assetType === "Video" ? (
-            <video controls preload="none" src={asset} />
-          ) : f.assetType === "Link" ? (
+          {f.assetType === "Link" ? (
             <a href={asset} target="_blank" rel="noreferrer">
               Open creative ↗
             </a>
+          ) : drivePreview ? (
+            <iframe
+              src={drivePreview}
+              title={`Preview ${record.title}`}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              allowFullScreen
+            />
+          ) : failedAsset === asset ? (
+            <p role="status">
+              Preview unavailable. Use Open original to view the asset.
+            </p>
+          ) : f.assetType === "Video" ? (
+            <video
+              key={asset}
+              controls
+              preload="none"
+              src={asset}
+              onError={() => setFailedAsset(asset)}
+            />
           ) : (
             <img
               src={asset}
               alt={record.title}
               loading="lazy"
               referrerPolicy="no-referrer"
+              onError={() => setFailedAsset(asset)}
             />
           )}
         </div>
+      )}
+      {asset && f.assetType !== "Link" && (
+        <a href={asset} target="_blank" rel="noreferrer">
+          Open original ↗
+        </a>
       )}
       <p className="preserve">{f.copy || record.description}</p>
       {f.hashtags && <p>{f.hashtags}</p>}
