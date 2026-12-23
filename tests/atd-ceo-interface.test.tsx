@@ -125,6 +125,8 @@ test("CEO dashboard renders source metrics, ignores late years, uses return-year
     assert.equal(screen.queryByText("$2,400.00"), null);
   } finally {
     cleanup();
+    // Let React finish scheduled cleanup before removing the JSDOM globals.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     globalThis.fetch = originalFetch;
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

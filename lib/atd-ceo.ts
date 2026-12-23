@@ -5,16 +5,13 @@ import { HttpError } from "./errors";
 import { operationalRequest } from "./atd-operational";
 import { parseCeoDashboard, verifyCeoIdentity } from "./atd-ceo-contract";
 
-export async function readCeoDashboard(user: User, query: URLSearchParams) {
+export async function ceoContext(user: User) {
   requireBusinessOwner(user);
   if (process.env.ATD_CEO_DASHBOARD_ENABLED === "false")
     throw new HttpError(
       503,
       "The native CEO dashboard is disabled. Continue in ATD.",
     );
-  const year = query.get("year");
-  if (year !== null && !/^\d{4}$/.test(year))
-    throw new HttpError(400, "Choose a valid business year");
   const [connection, grant] = await Promise.all([
     db.atdConnection.findUnique({ where: { businessId: businessId() } }),
     db.atdActorGrant.findUnique({
@@ -43,6 +40,13 @@ export async function readCeoDashboard(user: User, query: URLSearchParams) {
     await operationalRequest(user, "capabilities", {}, undefined, revision),
     expected,
   );
+  return { connection, expected, revision, caps };
+}
+export async function readCeoDashboard(user: User, query: URLSearchParams) {
+  const year = query.get("year");
+  if (year !== null && !/^\d{4}$/.test(year))
+    throw new HttpError(400, "Choose a valid business year");
+  const { connection, expected, revision, caps } = await ceoContext(user);
   if (
     !Array.isArray(caps.scopes) ||
     !caps.scopes.includes("tax.ceo.read") ||

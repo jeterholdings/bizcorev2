@@ -584,8 +584,11 @@ export function AtdConsole({
           <div className="empty">
             <h3>ATD details are unavailable</h3>
             <p>
-              Verify the connection in Settings or refresh after restoring the
-              grant. No sample records are shown.
+              This operational summary uses the separate legacy connection. A
+              connected CEO dashboard does not authorize these details. Check
+              Connection access in the CEO workspace and verify the intended
+              operational grant in Integration Controls. No sample records are
+              shown.
             </p>
           </div>
         </section>

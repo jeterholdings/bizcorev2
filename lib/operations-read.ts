@@ -25,12 +25,15 @@ import {
 } from "./operations-access";
 import { operationalRequest } from "./atd-operational";
 import { readCeoDashboard } from "./atd-ceo";
+import { readCeoReport, readCeoAccess } from "./atd-ceo-reports";
 export async function operationsRead(
   u: User,
   resource: string,
   query: URLSearchParams,
 ) {
   if (resource === "ceo-dashboard") return readCeoDashboard(u, query);
+  if (resource === "ceo-report") return readCeoReport(u, query);
+  if (resource === "ceo-access") return readCeoAccess(u);
   if (resource === "portal")
     return (await import("./team-portal")).readPortal(u, query);
   const selected = businessId(),
