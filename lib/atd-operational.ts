@@ -47,7 +47,9 @@ async function exchange(
       [400, 401, 403, 404, 409, 422, 429].includes(response.status)
         ? response.status
         : 502,
-      "ATD did not authorize or complete this request. Refresh source access and state.",
+      response.status === 403 && result.code === "FORBIDDEN"
+        ? `ATD denied ${resource}. Your own mapped grant and ATD role must authorize this resource; a connected CEO dashboard alone does not provide operational access.`
+        : "ATD did not authorize or complete this request. Refresh source access and state.",
     );
   return result;
 }

@@ -48,7 +48,7 @@
     "test:custom-statuses": "node --import tsx --test tests/custom-task-statuses.test.ts tests/custom-task-statuses-interface.test.tsx tests/task-status-picker-interface.test.tsx",
     "test:task-popup": "node --import tsx --test tests/task-popup.test.ts tests/task-popup-interface.test.tsx tests/task-create-popup-interface.test.tsx tests/task-peer-reviews.test.ts tests/task-peer-review-interface.test.tsx",
     "verify:task-popup": "node --import tsx scripts/verify-task-popup.mjs",
-    "test:ceo": "node --import tsx --test tests/atd-ceo.test.ts tests/atd-ceo-access.test.ts tests/atd-ceo-interface.test.tsx",
+    "test:ceo": "node --import tsx --test tests/atd-ceo.test.ts tests/atd-ceo-access.test.ts tests/atd-ceo-interface.test.tsx tests/atd-ceo-reports.test.ts tests/atd-ceo-reports-interface.test.tsx",
     "test:marketing-preview": "node --import tsx --test tests/marketing-preview-interface.test.tsx"
   },
   "dependencies": {

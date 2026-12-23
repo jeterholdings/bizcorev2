@@ -8,7 +8,7 @@ The dashboard displays the six source financial cards, source-resolved business 
 
 The year selector refreshes the dashboard's source response; financial values use that returned year. The current workspace and all-time collection fields retain their source-defined scope. Older requests cannot replace a newer selection. Data is cleared during refresh and on access failures. The fee dialog uses the loaded response and makes no extra source request.
 
-The seven shortcuts, report, team, priority, meeting and audit links open the configured ATD origin with its normal sign-in. Client links use membership IDs and the return's tax year. Financial report, company numbers, doctor statistics, migration and messaging remain in ATD in this release. No CEO command or write is submitted by the dashboard.
+Company Numbers, Financial Reports and Tax Doctor Statistics open native read-only report views in BizCore. Full financial report collections are locally paginated in groups of 30 without truncating the source response; fees, account allocations, mappings, missing values and estimated collection dates remain visible. Other shortcuts, team, client, meeting and audit links still open ATD with its normal sign-in. Client links use membership IDs and the return's tax year. No CEO command or write is submitted by these views. See [the centralization gap register](atd-ceo-centralization.md) for remaining work.
 
 ## Activate in the intended environment
 
@@ -28,3 +28,9 @@ To disable the native view, set ATD_CEO_DASHBOARD_ENABLED=false and redeploy. Th
 Run npm run test:ceo, npm run typecheck and npm run build. The CEO tests use synthetic source data, intercepted HTTP and database doubles; they do not contact ATD or write real records. They cover identity/scope denial, legacy coexistence, shape validation, unknown/zero statuses, field filtering, UI amounts/links, breakdown, late year responses and clearing restricted data. Existing operational and navigation interface suites provide regression coverage.
 
 No new database migration is required. Successful local tests/build are not evidence that the source CEO extension or grant is active in production. Live reporting reconciliation and actual source access remain environment activation checks.
+
+## Connection access and native reports
+
+`GET /api/operations/ceo-access` verifies the current owner's own source CEO identity and reports live source scopes/resource support separately from the Tax Client Workspace rollout setting. A connected dashboard is not an operational authorization check. `GET /api/operations/ceo-report?kind=company-numbers|financial-report|doctor-stats&year=YYYY` requires the advertised resource and `tax.ceo.read`, validates source schema/identity and approved report fields, and retains source-resolved years. Reads reuse the same revision-bound encrypted actor grant and private no-store transport. Unknown or malformed reports fail closed.
+
+The workspace clears report data during refresh, year changes, business changes and authorization failures. Late replies cannot populate another workspace or report. The legacy summary remains separately expandable; it does not borrow the CEO grant to bypass source authorization.

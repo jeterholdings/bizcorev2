@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import type { User } from "@prisma/client";
+import { reportFixture } from "./fixtures/atd-ceo/reports";
 
 // All database reads and HTTP requests are intercepted. No source or local records are changed.
 test("CEO reads enforce the local owner, mapped actor, source capabilities and response identity", async (t) => {
@@ -17,6 +18,7 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
     atdConnection: { findUnique: unused, update: unused },
     atdActorGrant: { findUnique: unused, upsert: unused },
     audit: { create: async () => ({}) },
+    operationalSettings: { findUnique: async () => ({ taxPreview: false }) },
     $transaction: async (run: (tx: unknown) => Promise<unknown>) =>
       run(globals.prisma),
     $disconnect: async () => {},
@@ -25,6 +27,8 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
   const { withBusiness } = await import("../lib/business-context");
   const { seal } = await import("../lib/atd-connection");
   const { readCeoDashboard } = await import("../lib/atd-ceo");
+  const { readCeoReport, readCeoAccess } =
+    await import("../lib/atd-ceo-reports");
   const { operationalConnect } = await import("../lib/atd-operational");
   const raw = JSON.parse(
     fs.readFileSync(
@@ -112,11 +116,22 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
     assert.equal(init?.redirect, "error");
     const resource = new URL(String(url)).searchParams.get("resource");
     if (mode === "denied") return Response.json({}, { status: 403 });
-    const payload = structuredClone(raw);
+    const payload =
+      resource?.startsWith("ceo-") && resource !== "ceo-dashboard"
+        ? reportFixture(resource.slice(4))
+        : structuredClone(raw);
     if (resource === "capabilities")
       Object.assign(payload, {
         scopes: mode === "no-scope" ? [] : ["tax.ceo.read"],
-        resources: mode === "old-source" ? [] : ["ceo-dashboard"],
+        resources:
+          mode === "old-source"
+            ? []
+            : [
+                "ceo-dashboard",
+                "ceo-company-numbers",
+                "ceo-financial-report",
+                "ceo-doctor-stats",
+              ],
       });
     if (mode === "staff") payload.actor.role = "TAX_DOCTOR";
     if (mode === "wrong-dashboard" && resource === "ceo-dashboard")
@@ -175,6 +190,31 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
       mode = next;
       await assert.rejects(() => read());
     }
+    mode = "ok";
+    const report = await withBusiness(user, business.id, (actor) =>
+      readCeoReport(
+        actor,
+        new URLSearchParams("kind=financial-report&year=2026"),
+      ),
+    );
+    assert.equal(report.kind, "financial-report");
+    const access = await withBusiness(user, business.id, readCeoAccess);
+    assert.equal(access.taxPreview, false);
+    assert.equal(
+      access.features.find((f) => f.label === "Client and return workspace")
+        ?.authorized,
+      false,
+    );
+    mode = "no-scope";
+    const reportBefore = calls;
+    await assert.rejects(
+      () =>
+        withBusiness(user, business.id, (actor) =>
+          readCeoReport(actor, new URLSearchParams("kind=financial-report")),
+        ),
+      (e: unknown) => (e as { status: number }).status === 403,
+    );
+    assert.equal(calls, reportBefore + 1); // Only capabilities; no unauthorized report fetch.
     mode = "ok";
     const before = calls;
     await assert.rejects(() => read("year=bad"));

@@ -36,9 +36,14 @@ const colors = [
 export function AtdCeoDashboard({
   businessId,
   onSetup,
+  onReport,
 }: {
   businessId: string;
   onSetup: () => void;
+  onReport?: (
+    kind: import("@/lib/atd-ceo-reports").CeoReportKind,
+    year?: number,
+  ) => void;
 }) {
   const [year, setYear] = useState(""),
     [reload, setReload] = useState(0);
@@ -132,11 +137,21 @@ export function AtdCeoDashboard({
         position += (row.count / total) * 100;
         return `${colors[index % colors.length]} ${start}% ${position}%`;
       }) ?? [];
-  const sourceLink = (path: string, label: string) => (
-    <a href={link(path)} target="_blank" rel="noreferrer">
-      {label} ↗
-    </a>
-  );
+  const sourceLink = (path: string, label: string) => {
+    const reports = {
+      "/financials": "financial-report",
+      "/company-numbers": "company-numbers",
+      "/tax-doctor-stats": "doctor-stats",
+    } as const;
+    const report = reports[path.split("?")[0] as keyof typeof reports];
+    return onReport && report ? (
+      <button onClick={() => onReport(report, f?.year)}>{label}</button>
+    ) : (
+      <a href={link(path)} target="_blank" rel="noreferrer">
+        {label} ↗
+      </a>
+    );
+  };
   return (
     <section
       className="atd-ceo"
@@ -245,19 +260,12 @@ export function AtdCeoDashboard({
               aria-label="ATD CEO quick actions"
             >
               {shortcuts.map(([label, path]) => (
-                <a
-                  key={path}
-                  href={link(path)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {label} ↗
-                </a>
+                <span key={path}>{sourceLink(path, label)}</span>
               ))}
             </nav>
             <p>
-              ATD opens with its normal sign-in. Navigation does not submit
-              changes.
+              Reports open here. Other ATD links use normal ATD sign-in.
+              Navigation does not submit changes.
             </p>
           </section>
           <section className="panel padded">

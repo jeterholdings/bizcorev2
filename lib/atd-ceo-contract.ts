@@ -4,7 +4,7 @@ type Row = Record<string, unknown>;
 const invalid = (): never => {
   throw new HttpError(
     502,
-    "ATD returned an invalid CEO dashboard. Refresh or open ATD.",
+    "ATD returned invalid CEO data. Refresh or open ATD.",
   );
 };
 const object = (v: unknown): Row =>
@@ -63,12 +63,8 @@ export const ceoBackendFees = [
   ["serviceBureauFeeCents", "Service Bureau Fee"],
   ["otherFeeCents", "Other Fees"],
 ] as const;
-export function parseCeoDashboard(payload: unknown, expected: CeoIdentity) {
-  const r = verifyCeoIdentity(payload, expected);
-  if (r.resource !== "ceo-dashboard" || r.schemaVersion !== 1) invalid();
-  const f = object(r.financials),
-    w = object(r.workspace),
-    totals = object(w.totals),
+export function parseCeoFinancials(value: unknown) {
+  const f = object(value),
     fees = object(f.fees);
   const year = count(f.year);
   const availableYears =
@@ -85,6 +81,40 @@ export function parseCeoDashboard(payload: unknown, expected: CeoIdentity) {
   const amounts = Object.fromEntries(
     ceoFinancialCards.map(([key]) => [key, cents(f[key])]),
   ) as Record<(typeof ceoFinancialCards)[number][0], number>;
+  return {
+    year,
+    availableYears,
+    ...amounts,
+    allTimeCollectionsCents: cents(f.allTimeCollectionsCents),
+    undatedCollections: count(f.undatedCollections),
+    unitemizedCents: cents(f.unitemizedCents),
+    missingSplitCount: count(f.missingSplitCount),
+    incompletePayments: count(f.incompletePayments),
+    fees: ceoBackendFees.map(([key, label]) => ({
+      key,
+      label,
+      cents: cents(fees[key]),
+    })),
+    records: list(f.records, 20, (row) => ({
+      id: text(row.id),
+      kind: text(row.kind, 80),
+      at: date(row.at),
+      recordedBy: text(row.recordedBy),
+      purpose: text(row.purpose, 2000),
+      feeTypes:
+        Array.isArray(row.feeTypes) && row.feeTypes.length <= 30
+          ? row.feeTypes.map((v) => text(v))
+          : invalid(),
+      amountCents: cents(row.amountCents),
+    })),
+  };
+}
+export function parseCeoDashboard(payload: unknown, expected: CeoIdentity) {
+  const r = verifyCeoIdentity(payload, expected);
+  if (r.resource !== "ceo-dashboard" || r.schemaVersion !== 1) invalid();
+  const financials = parseCeoFinancials(r.financials),
+    w = object(r.workspace),
+    totals = object(w.totals);
   const statuses = object(w.statuses);
   if (Object.keys(statuses).length > 100) invalid();
   const parsedStatuses = Object.entries(statuses).map(([status, value]) => ({
@@ -100,33 +130,7 @@ export function parseCeoDashboard(payload: unknown, expected: CeoIdentity) {
   return {
     generatedAt: date(r.generatedAt),
     actorName: text(object(r.actor).name),
-    financials: {
-      year,
-      availableYears,
-      ...amounts,
-      allTimeCollectionsCents: cents(f.allTimeCollectionsCents),
-      undatedCollections: count(f.undatedCollections),
-      unitemizedCents: cents(f.unitemizedCents),
-      missingSplitCount: count(f.missingSplitCount),
-      incompletePayments: count(f.incompletePayments),
-      fees: ceoBackendFees.map(([key, label]) => ({
-        key,
-        label,
-        cents: cents(fees[key]),
-      })),
-      records: list(f.records, 20, (row) => ({
-        id: text(row.id),
-        kind: text(row.kind, 80),
-        at: date(row.at),
-        recordedBy: text(row.recordedBy),
-        purpose: text(row.purpose, 2000),
-        feeTypes:
-          Array.isArray(row.feeTypes) && row.feeTypes.length <= 30
-            ? row.feeTypes.map((v) => text(v))
-            : invalid(),
-        amountCents: cents(row.amountCents),
-      })),
-    },
+    financials,
     workspace: {
       totals: {
         clients: count(totals.clients),

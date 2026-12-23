@@ -272,7 +272,7 @@ import { scheduleOccurrences } from "@/lib/schedule";
 import { EmailMarketing } from "./email-marketing";
 import { SidePanel } from "./side-panel";
 import { AtdConsole } from "./atd-console";
-import { AtdCeoDashboard } from "./atd-ceo-dashboard";
+import { AtdCeoWorkspace } from "./atd-ceo-workspace";
 import { BusinessAccess } from "./business-access";
 import { SidebarWorkspaceGroup } from "./sidebar-workspace-group";
 import { centerFunctionLinks, customerPages } from "@/lib/role-navigation";
@@ -1982,7 +1982,7 @@ function WorkspaceApp({
             data.isBusinessOwner &&
             businessProfile.key === "tax" && (
               <div key={data.activeBusinessId}>
-                <AtdCeoDashboard
+                <AtdCeoWorkspace
                   businessId={data.activeBusinessId}
                   onSetup={() => {
                     setCenter("Executive");
