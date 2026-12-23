@@ -5,6 +5,7 @@ import { JSDOM } from "jsdom";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createElement } from "react";
+import { parseDateEntry } from "../lib/date-format";
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
@@ -151,6 +152,9 @@ test("Interface connects executive assignment, employee delivery, and executive 
           name: "Edit Title",
         }) as HTMLButtonElement
       ).disabled,
+    );
+    await user.click(
+      within(dialog).getByRole("tab", { name: /^Delivery link/ }),
     );
     await user.click(
       within(dialog).getByRole("button", { name: "Edit Delivery link" }),
@@ -321,7 +325,7 @@ test("Interface connects executive assignment, employee delivery, and executive 
     await openWorkspace("Content Calendar");
     const week = screen.getByLabelText("Week of") as HTMLInputElement;
     const draftButton = screen.getByRole("button", {
-      name: `Draft post for ${week.value}`,
+      name: `Draft post for ${parseDateEntry(week.value) ?? week.value}`,
     });
     await user.click(draftButton);
     dialog = screen.getByRole("dialog");
@@ -458,12 +462,17 @@ test("Interface connects executive assignment, employee delivery, and executive 
         screen.getByRole("navigation", { name: "Main navigation" }),
       ).getByRole("button", { name: "My work" }),
     );
+    const showOtherCompleted = screen.queryByRole("button", {
+      name: "Show completed",
+      exact: true,
+    });
+    if (showOtherCompleted) await user.click(showOtherCompleted);
     assert.ok(
       !screen.queryByRole("row", { name: `Open ${prefix} release` }),
       "Other business task must not appear after switching",
     );
-    const originalBusiness = await db.business.findFirstOrThrow({
-      where: { name: "America’s Tax Doctor" },
+    const originalBusiness = await db.business.findUniqueOrThrow({
+      where: { id: sharedTask.businessId },
     });
     await user.selectOptions(
       screen.getByLabelText("Business workspace"),
@@ -475,6 +484,11 @@ test("Interface connects executive assignment, employee delivery, and executive 
         screen.getByRole("navigation", { name: "Main navigation" }),
       ).getByRole("button", { name: "My work" }),
     );
+    const showOriginalCompleted = screen.queryByRole("button", {
+      name: "Show completed",
+      exact: true,
+    });
+    if (showOriginalCompleted) await user.click(showOriginalCompleted);
     await screen.findByRole("row", { name: `Open ${prefix} release` });
   } finally {
     cleanup();
