@@ -464,13 +464,13 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     const showOtherCompleted = screen.queryByRole("button", {
       name: "Show completed",
-      exact: true,
     });
     if (showOtherCompleted) await user.click(showOtherCompleted);
     assert.ok(
       !screen.queryByRole("row", { name: `Open ${prefix} release` }),
       "Other business task must not appear after switching",
     );
+    assert.ok(sharedTask.businessId);
     const originalBusiness = await db.business.findUniqueOrThrow({
       where: { id: sharedTask.businessId },
     });
@@ -486,7 +486,6 @@ test("Interface connects executive assignment, employee delivery, and executive 
     );
     const showOriginalCompleted = screen.queryByRole("button", {
       name: "Show completed",
-      exact: true,
     });
     if (showOriginalCompleted) await user.click(showOriginalCompleted);
     await screen.findByRole("row", { name: `Open ${prefix} release` });
