@@ -39,6 +39,12 @@ export async function operationsMutation(
     throw new HttpError(403, "Switch business workspaces first");
   if (action === "route-intake") return routeSubmittedIntake(u, b);
   if (action === "connect-actor") return operationalConnect(u, b);
+  if (action === "connect-ceo")
+    return operationalConnect(
+      u,
+      { ...b, userId: u.id },
+      { preserveLegacy: true, requireCeo: true },
+    );
   if (action === "remote-command") return remoteCommand(u, b);
   if (action === "reconcile-remote") {
     const item = await db.integrationCommand.findFirst({

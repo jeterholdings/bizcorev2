@@ -54,7 +54,7 @@ async function exchange(
 export async function operationalConnect(
   owner: User,
   input: Record<string, unknown>,
-  options: { preserveLegacy?: boolean } = {},
+  options: { preserveLegacy?: boolean; requireCeo?: boolean } = {},
 ) {
   requireBusinessOwner(owner);
   const user = await businessMember(text(input.userId, "BizCore member"));
@@ -87,6 +87,16 @@ export async function operationalConnect(
     result.scopes.some((v) => typeof v !== "string")
   )
     throw new HttpError(502, "ATD operational identity could not be verified");
+  if (
+    options.requireCeo &&
+    (user.id !== owner.id ||
+      actor.role !== "CEO" ||
+      !(result.scopes as string[]).includes("tax.ceo.read"))
+  )
+    throw new HttpError(
+      403,
+      "Use your own ATD CEO grant with tax.ceo.read access",
+    );
   const previous = await db.atdConnection.findUnique({
     where: { businessId: businessId() },
   });

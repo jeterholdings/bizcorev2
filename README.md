@@ -129,6 +129,8 @@ The [business workspace notes](docs/business-workspaces.md) describe API scoping
 
 The business owner can connect ATD in **Settings** and open **Executive → ATD Operations** to monitor clients, onboarding, applications, and return status. Connections use encrypted scoped tokens and separate business mappings. No sample ATD records are shown when disconnected. See [ATD setup and security](docs/atd-integration.md) for production configuration, refresh jobs, and live verification. Run `npm run test:atd` for the local bridge contract suite.
 
+ATD Operations also includes the [read-only CEO dashboard](docs/atd-ceo-dashboard.md): annual financial cards and fee breakdown, current workspace totals, team performance, priorities, meetings, activity and financial records. Connect the Executive's own mapped CEO grant in Integration Controls with `tax.ceo.read`; the ATD deployment must advertise `ceo-dashboard`. Existing legacy connections are preserved. Run `npm run test:ceo` for synthetic contract, access and interface verification.
+
 ## Deployment pipeline
 
 The [deployment guide](docs/deployment.md) describes the separate `staging` and `main` Vercel deployments, isolated PostgreSQL databases, staging test users, production bootstrap, CI checks, and promotion process. Local secrets and deployment credentials remain excluded from Git.

@@ -35,6 +35,48 @@ export function IntegrationControls({ data }: { data: Workspace }) {
       {state.data && (
         <>
           <section className="panel padded">
+            <h3>CEO dashboard connection</h3>
+            <p>
+              Connect your Executive account ({data.user.email}) to your own ATD
+              CEO membership. Create a mapped CEO grant in ATD with
+              tax.ceo.read. This preserves the existing legacy summary and
+              finance protocol.
+            </p>
+            <form
+              className="edit-form"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const result = await state.call(
+                  "connect-ceo",
+                  Object.fromEntries(new FormData(form)),
+                );
+                if (result) form.reset();
+              }}
+            >
+              <label className="field">
+                ATD tenant ID
+                <input name="tenantId" required autoComplete="off" />
+              </label>
+              <label className="field">
+                ATD grant business UUID
+                <input name="remoteBusinessId" required autoComplete="off" />
+              </label>
+              <label className="field">
+                Your CEO-scoped ATD token
+                <input
+                  name="token"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  minLength={43}
+                  maxLength={43}
+                />
+              </label>
+              <button disabled={state.busy}>Verify CEO connection</button>
+            </form>
+          </section>
+          <section className="panel padded">
             <h3>Team portal accounts</h3>
             <p>
               Practitioners, tax leads, and aides sign in to BizCore and work at{" "}

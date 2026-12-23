@@ -1,0 +1,125 @@
+{
+  "protocolVersion": 2,
+  "resource": "ceo-dashboard",
+  "schemaVersion": 1,
+  "tenantId": "demo-tenant",
+  "businessId": "00000000-0000-4000-8000-000000000002",
+  "actorMappingId": "00000000-0000-4000-8000-000000000003",
+  "generatedAt": "2026-12-21T12:00:00Z",
+  "actor": {
+    "membershipId": "demo-ceo",
+    "name": "Demo CEO",
+    "role": "CEO"
+  },
+  "financials": {
+    "year": 2026,
+    "availableYears": [
+      2026,
+      2025
+    ],
+    "earningsCents": 100000,
+    "commissionsPaidCents": 30000,
+    "atdShareCents": 50000,
+    "backendFeesCents": 7500,
+    "profitLossFeesCents": 12500,
+    "referralFeesPaidCents": 1000,
+    "allTimeCollectionsCents": 240000,
+    "undatedCollections": 0,
+    "unitemizedCents": 0,
+    "missingSplitCount": 0,
+    "incompletePayments": 0,
+    "fees": {
+      "prepareFeeCents": 80000,
+      "eFileFeeCents": 2500,
+      "stateFilingFeeCents": 1000,
+      "auditSupportFeeCents": 1000,
+      "paymentProcessingFeeCents": 500,
+      "profitLossFeeCents": 12500,
+      "documentManagementFeeCents": 1000,
+      "serviceBureauFeeCents": 1500,
+      "otherFeeCents": 0
+    },
+    "records": [
+      {
+        "id": "r2",
+        "kind": "REFERRAL_PAYMENT",
+        "at": "2026-12-20T12:30:00Z",
+        "recordedBy": "Demo CEO",
+        "purpose": "Referral Payment",
+        "feeTypes": [],
+        "amountCents": 1000
+      },
+      {
+        "id": "r1",
+        "kind": "COLLECTION",
+        "at": "2026-12-19T12:00:00Z",
+        "recordedBy": "Demo CEO",
+        "purpose": "Return Fees · Example Client · 2025 Return",
+        "feeTypes": [
+          "Tax Preparation Fee",
+          "E-File Fee",
+          "State Filing Fee",
+          "Audit Protection",
+          "Payment Processing Fee",
+          "Tax-Ready P&L Fee",
+          "Doc Prep Fee",
+          "Service Bureau Fee"
+        ],
+        "amountCents": 100000
+      }
+    ]
+  },
+  "workspace": {
+    "totals": {
+      "clients": 4,
+      "taxDoctors": 1,
+      "taxAides": 1
+    },
+    "statuses": {
+      "IN_PREP": 2,
+      "TRANSMITTED": 1,
+      "IRS_ACCEPTED": 1,
+      "IRS_REJECTED": 1
+    },
+    "attentionCount": 1,
+    "workload": [
+      {
+        "id": "doctor1",
+        "name": "Demo Doctor",
+        "role": "TAX_DOCTOR",
+        "activeCases": 5,
+        "attentionCount": 1
+      }
+    ],
+    "attention": [
+      {
+        "id": "demo-return",
+        "clientMembershipId": "client1",
+        "clientName": "Example Client",
+        "taxYear": "2025",
+        "status": "IRS_REJECTED",
+        "issues": [
+          "IRS rejected",
+          "Rejected document"
+        ]
+      }
+    ],
+    "appointments": [
+      {
+        "id": "appointment1",
+        "title": "Return review",
+        "at": "2026-12-22T13:00:00Z",
+        "clientMembershipId": "client1",
+        "taxYear": "2025"
+      }
+    ],
+    "activity": [
+      {
+        "id": "event1",
+        "actor": "Demo Doctor",
+        "action": "return.updated",
+        "createdAt": "2026-12-20T15:00:00Z"
+      }
+    ]
+  }
+}
