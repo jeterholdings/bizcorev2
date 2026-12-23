@@ -567,7 +567,15 @@ function MigrationClientEditor({
     ),
     [existing, setExisting] = useState<JsonValue | null>(null);
   const [additional, setAdditional] = useState<ReturnType<typeof row>[]>(
-    rows(saved.additionalReturns),
+    rows(saved.additionalReturns).map((ret) => ({
+      ...ret,
+      ...(row(saved.profilesByYear)[str(ret.taxYear)]
+        ? { profile: row(saved.profilesByYear)[str(ret.taxYear)] }
+        : {}),
+      ...(row(saved.settlementsByYear)[str(ret.taxYear)]
+        ? { settlement: row(saved.settlementsByYear)[str(ret.taxYear)] }
+        : {}),
+    })),
   );
   const changed = (key: string) => setReview((v) => ({ ...v, [key]: false }));
   const selectedYears = [
@@ -822,6 +830,85 @@ function MigrationClientEditor({
                     />
                   </label>
                 ))}
+                {ret.profile ? (
+                  <ProfileFields
+                    schema={data.profileSchema}
+                    value={ret.profile}
+                    label={`Tax profile for ${str(ret.taxYear)}`}
+                    onChange={(profile) => {
+                      setAdditional((a) =>
+                        a.map((v, j) => (j === i ? { ...v, profile } : v)),
+                      );
+                      changed("personal");
+                      changed("dependents");
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdditional((a) =>
+                        a.map((v, j) =>
+                          j === i
+                            ? {
+                                ...v,
+                                profile: {
+                                  ...row(profile),
+                                  years: [str(ret.taxYear)],
+                                },
+                              }
+                            : v,
+                        ),
+                      );
+                      changed("personal");
+                      changed("dependents");
+                    }}
+                  >
+                    Use primary profile as a starting point for this year
+                  </button>
+                )}
+                {ret.settlement ? (
+                  <ProfileFields
+                    schema={data.settlementSchema}
+                    value={ret.settlement}
+                    label={`Settlement evidence for ${str(ret.taxYear)}`}
+                    onChange={(settlement) => {
+                      setAdditional((a) =>
+                        a.map((v, j) => (j === i ? { ...v, settlement } : v)),
+                      );
+                      changed("financials");
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdditional((a) =>
+                        a.map((v, j) =>
+                          j === i
+                            ? {
+                                ...v,
+                                settlement: {
+                                  transactions: [],
+                                  preparerEarned: "",
+                                  preparerPaid: "",
+                                  preparerPaidDate: "",
+                                  referralRecipient: "",
+                                  referralEarned: "",
+                                  referralPaid: "",
+                                  referralPaidDate: "",
+                                  sourceReference: "",
+                                },
+                              }
+                            : v,
+                        ),
+                      );
+                      changed("financials");
+                    }}
+                  >
+                    Add this year's settlement evidence
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -944,8 +1031,24 @@ function MigrationClientEditor({
                     additionalReturns: additional,
                     financialYearIndex: 0,
                     financials,
-                    profilesByYear: { [taxYear]: profile },
-                    settlementsByYear: { [taxYear]: settlement },
+                    profilesByYear: {
+                      ...row(saved.profilesByYear),
+                      ...Object.fromEntries(
+                        additional
+                          .filter((ret) => ret.profile)
+                          .map((ret) => [str(ret.taxYear), ret.profile]),
+                      ),
+                      [taxYear]: profile,
+                    },
+                    settlementsByYear: {
+                      ...row(saved.settlementsByYear),
+                      ...Object.fromEntries(
+                        additional
+                          .filter((ret) => ret.settlement)
+                          .map((ret) => [str(ret.taxYear), ret.settlement]),
+                      ),
+                      [taxYear]: settlement,
+                    },
                     doctorMembershipId: doctor,
                     ...(existing
                       ? { existingIntakeId: row(existing).intakeId }

@@ -189,6 +189,74 @@ test("invitation intents run once, block ambiguous repeats and reconcile before 
       screen.queryByRole("button", { name: /Save|Send|Create/ }),
       null,
     );
+    cleanup();
+    let draftCommand: any;
+    const migrationData = {
+      selectedClient: {
+        id: "migration-client",
+        name: "Synthetic migration client",
+        draftRevision: 3,
+        importDraft: {
+          taxYear: "2025",
+          status: "IRS_ACCEPTED",
+          details: {},
+          financials: {},
+          additionalReturns: [
+            { taxYear: "2024", status: "IRS_ACCEPTED", financials: {} },
+          ],
+          profilesByYear: {
+            "2025": { taxpayer: { firstName: "Current-year profile" } },
+            "2024": { taxpayer: { firstName: "Historical profile" } },
+          },
+          settlementsByYear: {
+            "2024": {
+              transactions: [],
+              sourceReference: "Historical evidence",
+            },
+          },
+          sectionReview: {},
+        },
+      },
+      doctors: [],
+      clients: [],
+    };
+    globalThis.fetch = async (input, init) => {
+      if (String(input).includes("ceo-command")) {
+        draftCommand = JSON.parse(String(init?.body));
+        return Response.json({
+          id: "draft-receipt",
+          status: "Confirmed",
+          commandId: draftCommand.commandId,
+        });
+      }
+      return Response.json({
+        identity,
+        generatedAt: "2026-12-23T12:00:00Z",
+        operations: ["ceo.migration.draft"],
+        data: migrationData,
+      });
+    };
+    const { MigrationReview } = await import("../app/atd-workbench-migration");
+    render(
+      createElement(MigrationReview, {
+        businessId: "local-business",
+        batchId: "batch",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save migration draft" }),
+    );
+    await waitFor(() =>
+      assert.equal(draftCommand?.operation, "ceo.migration.draft"),
+    );
+    assert.equal(
+      draftCommand.input.draft.profilesByYear["2024"].taxpayer.firstName,
+      "Historical profile",
+    );
+    assert.equal(
+      draftCommand.input.draft.settlementsByYear["2024"].sourceReference,
+      "Historical evidence",
+    );
   } finally {
     cleanup();
     globalThis.fetch = before;
