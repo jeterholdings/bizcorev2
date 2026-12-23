@@ -4446,6 +4446,10 @@ select[multiple] {
   isolation: isolate;
   overflow: clip;
 }
+/* Lift the whole hero context while its menu overlaps following cards. */
+.page-hero:has(.header-quick-links[open]) {
+  z-index: 60;
+}
 .page-hero-content {
   position: relative;
   z-index: 2;

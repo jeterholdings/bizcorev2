@@ -242,6 +242,43 @@ test("Popup patches, nested tasks, comment actions, preferences and files enforc
       ),
       404,
     );
+    // Exercise binary previews as well as text downloads: image bytes must survive
+    // multipart parsing, database storage, and the authenticated response unchanged.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const imageForm = new FormData();
+    imageForm.set("taskId", task.id);
+    imageForm.set(
+      "file",
+      new File([png], "preview.png", { type: "image/png" }),
+    );
+    const image = await withBusiness(member, business, (actor) =>
+      uploadTaskFile(
+        new Request("http://localhost/api/task-files", {
+          method: "POST",
+          body: imageForm,
+        }),
+        actor,
+      ),
+    );
+    const preview = await withBusiness(member, business, (actor) =>
+      downloadTaskFile(image.id, actor, true),
+    );
+    assert.equal(preview.headers.get("Content-Type"), "image/png");
+    assert.match(preview.headers.get("Content-Disposition")!, /^inline/);
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), png);
+    await reject(
+      withBusiness(outsider, otherBusiness, (actor) =>
+        downloadTaskFile(image.id, actor, true),
+      ),
+      404,
+    );
+    await call(member, "task-attachment-remove", {
+      taskId: task.id,
+      attachmentId: image.id,
+    });
     const fileView = await withBusiness(member, business, snapshot);
     const files = fileView.tasks.find((row) => row.id === task.id)!.attachments;
     assert.equal(files.length, 1);
