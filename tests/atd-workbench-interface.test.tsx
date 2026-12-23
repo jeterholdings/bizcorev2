@@ -45,7 +45,7 @@ test("invitation intents run once, block ambiguous repeats and reconcile before 
     });
   }
   const before = globalThis.fetch;
-  const { render, screen, fireEvent, waitFor, cleanup } =
+  const { render, screen, fireEvent, waitFor, cleanup, act } =
     await import("@testing-library/react");
   const { AtdOperationsWorkbench } =
     await import("../app/atd-operations-workbench");
@@ -243,9 +243,12 @@ test("invitation intents run once, block ambiguous repeats and reconcile before 
         batchId: "batch",
       }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Save migration draft" }),
-    );
+    const saveDraft = await screen.findByRole("button", {
+      name: "Save migration draft",
+    });
+    await act(async () => {
+      fireEvent.click(saveDraft);
+    });
     await waitFor(() =>
       assert.equal(draftCommand?.operation, "ceo.migration.draft"),
     );
@@ -258,7 +261,10 @@ test("invitation intents run once, block ambiguous repeats and reconcile before 
       "Historical evidence",
     );
   } finally {
-    cleanup();
+    await act(async () => {
+      cleanup();
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     globalThis.fetch = before;
     dom.window.close();
     for (const [key, value] of saved) {
