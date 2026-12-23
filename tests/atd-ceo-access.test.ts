@@ -11,7 +11,34 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
   const unused = async () => {
     throw Error("Unexpected database call");
   };
+  const commands: any[] = [];
   globals.prisma = {
+    $executeRaw: async () => 1,
+    integrationCommand: {
+      findUnique: async (arg: any) =>
+        commands.find(
+          (r) =>
+            r.idempotencyKey ===
+            arg.where.businessId_idempotencyKey.idempotencyKey,
+        ) ?? null,
+      findFirst: async (arg: any) =>
+        commands.find((r) =>
+          arg.where.id
+            ? r.id === arg.where.id
+            : ["Sending", "Needs review"].includes(r.status) &&
+              r.payload.intentHash === arg.where.payload.equals,
+        ) ?? null,
+      create: async (arg: any) => {
+        const item = { id: `receipt-${commands.length}`, ...arg.data };
+        commands.push(item);
+        return item;
+      },
+      update: async (arg: any) => {
+        const item = commands.find((r) => r.id === arg.where.id);
+        Object.assign(item, arg.data);
+        return item;
+      },
+    },
     business: { findMany: unused, findUnique: unused },
     user: { findMany: unused, findUnique: unused },
     businessMembership: { findUnique: unused },
@@ -82,6 +109,7 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
       businessId: `${business.id}:${user.id}:${raw.actorMappingId}`,
     }),
   };
+  let commandCalls = 0;
   let mode = "ok",
     calls = 0;
   const fetchBefore = globalThis.fetch;
@@ -116,23 +144,72 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
     assert.equal(init?.redirect, "error");
     const resource = new URL(String(url)).searchParams.get("resource");
     if (mode === "denied") return Response.json({}, { status: 403 });
+    if (resource === "ceo-migration-documents")
+      return new Response("%PDF-synthetic", {
+        headers: {
+          "Content-Type": "application/pdf",
+          "X-ATD-Tenant": raw.tenantId,
+          "X-ATD-Business": raw.businessId,
+          "X-ATD-Actor-Mapping":
+            mode === "workspace-foreign" ? "foreign" : raw.actorMappingId,
+          "X-ATD-Membership": raw.actor.membershipId,
+        },
+      });
+    if (resource === "command") {
+      commandCalls++;
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      return Response.json({
+        commandId: body.commandId ?? "receipt",
+        state: mode === "workspace-unknown" ? "UNKNOWN" : "COMPLETED",
+        result: { code: "OK" },
+      });
+    }
     const payload =
-      resource?.startsWith("ceo-") && resource !== "ceo-dashboard"
+      resource?.startsWith("ceo-") &&
+      resource !== "ceo-dashboard" &&
+      resource !== "ceo-preferences"
         ? reportFixture(resource.slice(4))
         : structuredClone(raw);
     if (resource === "capabilities")
       Object.assign(payload, {
-        scopes: mode === "no-scope" ? [] : ["tax.ceo.read"],
+        scopes:
+          mode === "no-scope"
+            ? []
+            : mode.startsWith("workspace")
+              ? [
+                  "tax.ceo.read",
+                  "tax.ceo.preferences.read",
+                  "tax.ceo.preferences.write",
+                  "tax.ceo.migration.details.read",
+                ]
+              : ["tax.ceo.read"],
+        operations: mode.startsWith("workspace")
+          ? [{ operation: "ceo.preference.save", supported: true }]
+          : [],
         resources:
           mode === "old-source"
             ? []
             : [
                 "ceo-dashboard",
+                "ceo-preferences",
+                "ceo-migration-documents",
                 "ceo-company-numbers",
                 "ceo-financial-report",
                 "ceo-doctor-stats",
               ],
       });
+    if (resource === "ceo-preferences")
+      Object.assign(payload, {
+        resource,
+        schemaVersion: 1,
+        data: {
+          subscribed: true,
+          accessToken: "must-not-leak",
+          encryptedPayload: "private",
+        },
+      });
+    if (mode === "workspace-foreign" && resource === "ceo-preferences")
+      payload.actorMappingId = "foreign";
     if (mode === "staff") payload.actor.role = "TAX_DOCTOR";
     if (mode === "wrong-dashboard" && resource === "ceo-dashboard")
       payload.actorMappingId = "another-mapping";
@@ -205,6 +282,84 @@ test("CEO reads enforce the local owner, mapped actor, source capabilities and r
         ?.authorized,
       false,
     );
+    const {
+      readCeoWorkspace,
+      ceoWorkspaceCommand,
+      reconcileCeoWorkspaceCommand,
+    } = await import("../lib/atd-workspace");
+    const workspaceRead = () =>
+      withBusiness(user, business.id, (actor) =>
+        readCeoWorkspace(
+          actor,
+          new URLSearchParams("resource=ceo-preferences"),
+        ),
+      );
+    await assert.rejects(
+      workspaceRead,
+      (e: unknown) => (e as { status: number }).status === 403,
+    );
+    mode = "workspace";
+    const workspace = await workspaceRead();
+    assert.deepEqual(workspace.data, { subscribed: true });
+    const command = {
+      operation: "ceo.preference.save",
+      targetId: raw.actor.membershipId,
+      input: { subscribed: false, expectedSubscribed: true },
+      identity: workspace.identity,
+      commandId: crypto.randomUUID(),
+    };
+    const send = (body: any) =>
+      withBusiness(user, business.id, (actor) =>
+        ceoWorkspaceCommand(actor, body),
+      );
+    assert.equal((await send(command)).status, "Confirmed");
+    assert.equal(commandCalls, 1);
+    assert(!JSON.stringify(commands[0].payload).includes("subscribed"));
+    assert(commands[0].payload.sealedInput);
+    await send(command);
+    assert.equal(commandCalls, 1);
+    await assert.rejects(() =>
+      send({ ...command, input: { subscribed: true } }),
+    );
+    assert.equal(commandCalls, 1);
+    await assert.rejects(() =>
+      send({
+        ...command,
+        commandId: crypto.randomUUID(),
+        identity: { ...command.identity, connectionRevision: 99 },
+      }),
+    );
+    mode = "workspace-unknown";
+    const interrupted = await send({
+      ...command,
+      commandId: crypto.randomUUID(),
+    });
+    assert.equal(interrupted.status, "Needs review");
+    assert.equal(commandCalls, 2);
+    await send({ ...command, commandId: crypto.randomUUID() });
+    assert.equal(commandCalls, 2);
+    mode = "workspace";
+    assert.equal(
+      (
+        await withBusiness(user, business.id, (actor) =>
+          reconcileCeoWorkspaceCommand(actor, { id: interrupted.id }),
+        )
+      ).status,
+      "Confirmed",
+    );
+    assert.equal(commandCalls, 3);
+    const { ceoMigrationFile } = await import("../lib/atd-workspace");
+    const loadFile = () =>
+      withBusiness(user, business.id, (actor) =>
+        ceoMigrationFile(
+          actor,
+          new URLSearchParams("id=client&folder=folder&fileId=file"),
+        ),
+      );
+    assert.equal(await (await loadFile()).text(), "%PDF-synthetic");
+    mode = "workspace-foreign";
+    await assert.rejects(workspaceRead);
+    await assert.rejects(loadFile);
     mode = "no-scope";
     const reportBefore = calls;
     await assert.rejects(

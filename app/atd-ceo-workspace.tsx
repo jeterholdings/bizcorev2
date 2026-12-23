@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { AtdRolePreview } from "./atd-role-preview";
+import { useCeoRead } from "./atd-ceo-read";
+import {
+  AtdOperationsWorkbench,
+  type WorkbenchFeature,
+} from "./atd-operations-workbench";
 import { AtdCeoDashboard } from "./atd-ceo-dashboard";
 import { ceoFinancialCards } from "@/lib/atd-ceo-contract";
 import type {
@@ -14,53 +20,6 @@ const titles: Record<CeoReportKind, string> = {
   "financial-report": "Financial Reports",
   "doctor-stats": "Tax Doctor Statistics",
 };
-function useCeoRead<T>(businessId: string, path: string) {
-  const [refresh, setRefresh] = useState(0);
-  const key = `${businessId}:${path}:${refresh}`;
-  const [state, setState] = useState<{
-    key: string;
-    data: T | null;
-    error: string;
-    loading: boolean;
-  }>({ key: "", data: null, error: "", loading: true });
-  const generation = useRef(0);
-  useEffect(() => {
-    const abort = new AbortController(),
-      version = ++generation.current;
-    setState({ key, data: null, error: "", loading: true });
-    void (async () => {
-      try {
-        const r = await fetch(`/api/operations/${path}`, {
-          headers: { "X-BizCore-Business": businessId },
-          cache: "no-store",
-          signal: abort.signal,
-        });
-        const data = await r.json();
-        if (!r.ok)
-          throw Error(
-            data.error || "ATD is unavailable. Refresh to try again.",
-          );
-        if (!abort.signal.aborted && version === generation.current)
-          setState({ key, data, loading: false, error: "" });
-      } catch (error) {
-        if (!abort.signal.aborted && version === generation.current)
-          setState({
-            key,
-            data: null,
-            loading: false,
-            error: (error as Error).message,
-          });
-      }
-    })();
-    return () => abort.abort();
-  }, [key, path, businessId]);
-  return {
-    data: state.key === key ? state.data : null,
-    loading: state.key !== key || state.loading,
-    error: state.key === key ? state.error : "",
-    refresh: () => setRefresh((v) => v + 1),
-  };
-}
 function Access({
   businessId,
   onSetup,
@@ -86,7 +45,8 @@ function Access({
       {state.data && (
         <>
           <p>
-            Verified ATD role: {state.data.role}. Tax Client Workspace:{" "}
+            Verified ATD role: {state.data.role}. Legacy return workspace
+            rollout:{" "}
             {state.data.taxPreview ? "enabled" : "disabled in rollout controls"}
             .
           </p>
@@ -497,13 +457,17 @@ export function AtdCeoReport({
 export function AtdCeoWorkspace({
   businessId,
   onSetup,
+  onNavigate,
 }: {
   businessId: string;
   onSetup: () => void;
+  onNavigate?: (page: string) => void;
 }) {
   const [selection, setSelection] = useState<{
     businessId: string;
-    view: CeoReportKind | "dashboard" | "access";
+    view: CeoReportKind | "dashboard" | "access" | "workbench" | "role-preview";
+    feature?: WorkbenchFeature;
+    target?: string;
     year?: string;
   }>({ businessId, view: "dashboard" });
   const view =
@@ -533,11 +497,26 @@ export function AtdCeoWorkspace({
           ),
         )}
         <button
+          className={view === "workbench" ? "primary" : undefined}
+          aria-pressed={view === "workbench"}
+          onClick={() =>
+            setSelection({ businessId, view: "workbench", feature: "clients" })
+          }
+        >
+          ATD workbench
+        </button>
+        <button
           className={view === "access" ? "primary" : undefined}
           aria-pressed={view === "access"}
           onClick={() => select("access")}
         >
           Connection access
+        </button>
+        <button
+          aria-pressed={view === "role-preview"}
+          onClick={() => select("role-preview")}
+        >
+          Role previews
         </button>
       </nav>
       {view === "dashboard" ? (
@@ -546,6 +525,20 @@ export function AtdCeoWorkspace({
           businessId={businessId}
           onSetup={onSetup}
           onReport={select}
+          onFeature={(feature, target) =>
+            setSelection({ businessId, view: "workbench", feature, target })
+          }
+        />
+      ) : view === "role-preview" ? (
+        <AtdRolePreview key={businessId} businessId={businessId} />
+      ) : view === "workbench" ? (
+        <AtdOperationsWorkbench
+          key={`${businessId}:${selection.feature}:${selection.target}`}
+          businessId={businessId}
+          initialFeature={selection.feature}
+          initialTarget={selection.target}
+          onSetup={onSetup}
+          onNavigate={onNavigate}
         />
       ) : view === "access" ? (
         <Access key={businessId} businessId={businessId} onSetup={onSetup} />

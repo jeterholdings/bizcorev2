@@ -239,7 +239,16 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
     await screen.findByText(`${prefix} leader`);
     await openWorkspace("Company Communications");
     await screen.findByRole("heading", { name: "No matching email activity" });
-    await openWorkspace("Management Overview");
+    // Home now uses the personal dashboard. Exercise the retained management
+    // widget contract directly rather than expecting the removed Home layout.
+    const workspaceResponse = await fetch("/api/workspace", {
+      headers: { "X-BizCore-Business": business.id },
+    });
+    assert.equal(workspaceResponse.status, 200);
+    const workspace = await workspaceResponse.json();
+    const { ManagementDashboard } = await import("../app/management-dashboard");
+    cleanup();
+    render(createElement(ManagementDashboard, { data: workspace }));
     await screen.findByRole("heading", { name: "Finance overview" });
     await click(screen.getByRole("button", { name: "Customize dashboard" }));
     await click(screen.getByLabelText("Finance overview"));
@@ -267,7 +276,8 @@ test("Rendered operational workspace: rollout, source preview, disabled commands
       (pref.filters as Record<string, string>).taskView,
       "exceptions",
     );
-    await click(screen.getByRole("button", { name: "Refresh" }));
+    cleanup();
+    render(createElement(ManagementDashboard, { data: workspace }));
     await screen.findByRole("heading", { name: "Delivery and exceptions" });
     assert.ok(!screen.queryByRole("heading", { name: "Finance overview" }));
   } finally {

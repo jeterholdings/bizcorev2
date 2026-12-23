@@ -9248,3 +9248,14 @@ body:has(.task-popup) > .overlay {
     align-items: flex-start;
   }
 }
+
+.atd-native-workbench { min-width: 0; display: grid; gap: 20px; }
+.atd-native-workbench .panel, .atd-native-workbench section { min-width: 0; }
+.atd-native-workbench label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.atd-native-workbench .field { align-items: stretch; }
+.atd-native-workbench input:not([type="checkbox"]), .atd-native-workbench select, .atd-native-workbench textarea { max-width: 100%; min-width: 0; }
+.atd-native-workbench .edit-form { margin: 16px 0; }
+.atd-native-workbench details { margin: 14px 0; }
+.atd-native-workbench summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.atd-native-media { width: 100%; height: min(70vh, 640px); min-height: 260px; background: #f0f5ef; }
+.atd-native-media iframe, .atd-native-media video, .atd-native-media img { width: 100%; height: 100%; object-fit: contain; border: 0; }

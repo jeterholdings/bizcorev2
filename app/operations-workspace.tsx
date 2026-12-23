@@ -1,4 +1,6 @@
 "use client";
+import { useState } from "react";
+import { AtdOperationsWorkbench } from "./atd-operations-workbench";
 import type { Workspace, Person } from "@/lib/types";
 import { serviceAccess, financeAccess, manages } from "@/lib/config";
 import { TaxWorkspace } from "./tax-workspace";
@@ -46,9 +48,39 @@ export function OperationsWorkspace({
   page: string;
   onSetup: () => void;
 }) {
+  const [ceoClients, setCeoClients] = useState(false);
   switch (page) {
     case "Tax Clients":
-      return <TaxWorkspace data={data} onSetup={onSetup} />;
+      return (
+        <>
+          {data.isBusinessOwner && (
+            <div className="panel padded row">
+              <button
+                aria-pressed={ceoClients}
+                onClick={() => setCeoClients(true)}
+              >
+                CEO client workspace
+              </button>
+              <button
+                aria-pressed={!ceoClients}
+                onClick={() => setCeoClients(false)}
+              >
+                Return workspace
+              </button>
+            </div>
+          )}
+          {ceoClients && data.isBusinessOwner ? (
+            <AtdOperationsWorkbench
+              key={data.activeBusinessId}
+              businessId={data.activeBusinessId}
+              initialFeature="clients"
+              onSetup={onSetup}
+            />
+          ) : (
+            <TaxWorkspace data={data} onSetup={onSetup} />
+          )}
+        </>
+      );
     case "Tax Finance":
       return <FinanceOperations data={data} />;
     case "Team Portals":

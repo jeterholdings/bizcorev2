@@ -86,9 +86,11 @@ async function handle(
         Number(req.headers.get("content-length") ?? 0) >
         (["files", "task-files"].includes(action)
           ? 3 * 1024 * 1024 + 65536
-          : action === "personal-workspace"
-            ? 300000
-            : 100000)
+          : action === "operations/ceo-command"
+            ? 4_400_000
+            : action === "personal-workspace"
+              ? 300000
+              : 100000)
       )
         throw new HttpError(413, "Request too large");
     }
@@ -229,6 +231,11 @@ async function handle(
             { headers: { "Cache-Control": "private, no-store" } },
           );
         if (path[0] === "operations" && path.length === 2) {
+          if (req.method === "GET" && path[1] === "ceo-file")
+            return (await import("@/lib/atd-workspace")).ceoMigrationFile(
+              actor,
+              req.nextUrl.searchParams,
+            );
           const result =
             req.method === "GET"
               ? await operationsRead(actor, path[1], req.nextUrl.searchParams)

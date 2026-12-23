@@ -38,6 +38,10 @@ export async function operationsMutation(
   if (b.businessId && b.businessId !== selected)
     throw new HttpError(403, "Switch business workspaces first");
   if (action === "route-intake") return routeSubmittedIntake(u, b);
+  if (action === "ceo-command")
+    return (await import("./atd-workspace")).ceoWorkspaceCommand(u, b);
+  if (action === "ceo-reconcile")
+    return (await import("./atd-workspace")).reconcileCeoWorkspaceCommand(u, b);
   if (action === "connect-actor") return operationalConnect(u, b);
   if (action === "connect-ceo")
     return operationalConnect(
