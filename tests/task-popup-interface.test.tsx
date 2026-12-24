@@ -338,6 +338,60 @@ test("Task popup edits in place, preserves independent drafts, handles conflicts
     );
     assert.equal(closed, true);
     cleanup();
+    const executive = data.user;
+    data.user = {
+      ...executive,
+      role: "TEAM_MEMBER",
+      center: "HR",
+      centerAccess: [],
+    };
+    task = {
+      ...task,
+      center: "HR",
+      creatorId: data.user.id,
+      assigneeId: data.user.id,
+      assigneeIds: [data.user.id],
+    };
+    render(createElement(TaskDetailPopup, props()));
+    assert.equal(
+      (screen.getByRole("button", { name: "Edit Title" }) as HTMLButtonElement)
+        .disabled,
+      false,
+    );
+    assert.equal(
+      (
+        screen.getByRole("button", {
+          name: "Edit Due date",
+        }) as HTMLButtonElement
+      ).disabled,
+      false,
+    );
+    assert.equal(
+      (
+        screen.getByRole("button", {
+          name: "Edit Assignees",
+        }) as HTMLButtonElement
+      ).disabled,
+      true,
+    );
+    cleanup();
+    task = { ...task, creatorId: "other" };
+    render(createElement(TaskDetailPopup, props()));
+    assert.equal(
+      (screen.getByRole("button", { name: "Edit Title" }) as HTMLButtonElement)
+        .disabled,
+      true,
+    );
+    assert.equal(
+      (
+        screen.getByRole("button", {
+          name: "Edit Due date",
+        }) as HTMLButtonElement
+      ).disabled,
+      true,
+    );
+    cleanup();
+    data.user = executive;
     task = {
       ...task,
       archived: true,

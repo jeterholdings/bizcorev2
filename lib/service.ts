@@ -1033,7 +1033,13 @@ export async function mutate(
       requireThat(
         a.id === existing.assigneeId &&
           c === existing.center &&
-          b.title === existing.title &&
+          (b.businessId || null) === existing.businessId,
+        "Only managers can change task assignments or centers",
+      );
+    }
+    if (existing && !manager && existing.creatorId !== u.id) {
+      requireThat(
+        b.title === existing.title &&
           optional(b.description) === existing.description &&
           (b.businessId || null) === existing.businessId &&
           (date(b.dueDate)?.toISOString() ?? null) ===

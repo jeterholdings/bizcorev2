@@ -126,8 +126,15 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
     await validateTaskDependencies(tx, u, task, dependencyIds);
     let startDate = task.startDate;
     if (b.startDate !== undefined) {
-      if (!(isExecutive(u) || (manages(u) && canTask(u, task))))
-        throw new HttpError(403, "Only managers can change the task schedule");
+      if (!(
+        task.creatorId === u.id ||
+        isExecutive(u) ||
+        (manages(u) && canTask(u, task))
+      ))
+        throw new HttpError(
+          403,
+          "Only the creator or managers can change the task schedule",
+        );
       startDate = b.startDate ? new Date(String(b.startDate)) : null;
       if (startDate && Number.isNaN(+startDate))
         throw new HttpError(400, "Enter a valid start date");
@@ -317,9 +324,13 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
       (manages(u) &&
         (canCenter(u, task.center) || u.role === "OPERATIONS_MANAGER"));
     const data: Prisma.TaskUncheckedUpdateManyInput = {};
+    const planner = manager || task.creatorId === u.id;
     if (patch.priority !== undefined) {
-      if (!manager)
-        throw new HttpError(403, "Only managers can change priorities");
+      if (!planner)
+        throw new HttpError(
+          403,
+          "Only the creator or managers can change priorities",
+        );
       if (
         !["Low", "Normal", "High", "Critical"].includes(String(patch.priority))
       )
@@ -344,8 +355,11 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
     }
     if (patch.tags !== undefined) data.tags = stringList(patch.tags, 20);
     if (patch.dueDate !== undefined) {
-      if (!manager)
-        throw new HttpError(403, "Only managers can change due dates");
+      if (!planner)
+        throw new HttpError(
+          403,
+          "Only the creator or managers can change due dates",
+        );
       const date = patch.dueDate ? new Date(String(patch.dueDate)) : null;
       if (date && Number.isNaN(+date))
         throw new HttpError(400, "Invalid due date");
