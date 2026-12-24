@@ -423,7 +423,7 @@ export function TaskDetailPopup({
     !task.archived &&
     !task.reviewAccessOnly &&
     canAction(data.user, task.center, "edit");
-  const planning = manager && editable;
+  const planning = (manager || task.creatorId === data.user.id) && editable;
   const locked =
     !editable || ["Done", "In review", "Cancelled"].includes(task.status);
   const person = (id: string) =>
@@ -1245,7 +1245,7 @@ export function TaskDetailPopup({
                   Manage custom fields
                 </button>
               )}
-              {planning && (
+              {manager && editable && (
                 <button
                   role="menuitem"
                   disabled={busy}
@@ -1450,6 +1450,7 @@ export function TaskDetailPopup({
                       assigneeId: (value as string[])[0] || task.assigneeId,
                     }),
                     {
+                      disabled: !manager || !editable,
                       display: (
                         <span className="tp-people">
                           {assigned.slice(0, 3).map((id) => (
@@ -2204,7 +2205,7 @@ export function TaskDetailPopup({
                 </form>
               </TaskSection>
             )}
-          {planning && (
+          {manager && editable && (
             <TaskSection title="Move task" open={false}>
               {field("Center", task.center, (value) => ({ center: value }), {
                 editor: select(

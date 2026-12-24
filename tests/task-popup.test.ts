@@ -107,6 +107,58 @@ test("Popup patches, nested tasks, comment actions, preferences and files enforc
       status: "To do",
       priority: "Normal",
     })) as Task;
+    let ownTask = (await call(member, "tasks", {
+      id: parent.id,
+      version: parent.version,
+      patch: {
+        title: "Creator renamed task",
+        description: "Creator updated the requirements",
+        dueDate: "2027-01-05T00:00:00.000Z",
+        priority: "High",
+        estimatedHours: 3,
+      },
+    })) as Task;
+    assert.equal(ownTask.title, "Creator renamed task");
+    assert.equal(ownTask.description, "Creator updated the requirements");
+    assert.equal(ownTask.dueDate?.toISOString(), "2027-01-05T00:00:00.000Z");
+    await reject(
+      call(member, "tasks", {
+        id: parent.id,
+        version: parent.version,
+        patch: { title: "Stale edit" },
+      }),
+      409,
+    );
+    await call(member, "task-properties", {
+      id: ownTask.id,
+      version: ownTask.version,
+      startDate: "2027-01-01T00:00:00.000Z",
+    });
+    ownTask = await db.task.findUniqueOrThrow({ where: { id: ownTask.id } });
+    await call(member, "tasks-bulk", {
+      tasks: [{ id: ownTask.id, version: ownTask.version }],
+      patch: { dueDate: "2027-01-06T00:00:00.000Z", priority: "Critical" },
+    });
+    ownTask = await db.task.findUniqueOrThrow({ where: { id: ownTask.id } });
+    assert.equal(ownTask.startDate?.toISOString(), "2027-01-01T00:00:00.000Z");
+    assert.equal(ownTask.dueDate?.toISOString(), "2027-01-06T00:00:00.000Z");
+    assert.equal(ownTask.priority, "Critical");
+    await reject(
+      call(member, "tasks", {
+        id: ownTask.id,
+        version: ownTask.version,
+        patch: { center: "Operations" },
+      }),
+      400,
+    );
+    await reject(
+      call(member, "tasks", {
+        id: ownTask.id,
+        version: ownTask.version,
+        patch: { assigneeId: owner.id, assigneeIds: [owner.id] },
+      }),
+      403,
+    );
     const nested = (await call(member, "tasks", {
       title: "Nested",
       parentTaskId: parent.id,

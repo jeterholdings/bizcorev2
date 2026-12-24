@@ -265,7 +265,8 @@ export function TaskWorkspace({
     taskColumns[id] ||
     config.fields.find((field) => `custom:${field.id}` === id)?.name ||
     id;
-  const manager = (task: Task) =>
+  const canEditPlanning = (task: Task) =>
+    task.creatorId === data.user.id ||
     isExecutive(data.user) ||
     (manages(data.user) &&
       (task.center === data.user.center ||
@@ -461,7 +462,9 @@ export function TaskWorkspace({
           className={`task-inline-select priority-${task.priority.toLowerCase()}`}
           aria-label={`Priority for ${task.title}`}
           value={task.priority}
-          disabled={busy || archived || task.reviewAccessOnly || !manager(task)}
+          disabled={
+            busy || archived || task.reviewAccessOnly || !canEditPlanning(task)
+          }
           onChange={(e) => void updateTask(task, "priority", e.target.value)}
         >
           {["Low", "Normal", "High", "Critical"].map((value) => (
@@ -500,7 +503,9 @@ export function TaskWorkspace({
           type="date"
           aria-label={`${columnName(field)} for ${task.title}`}
           value={String(taskValue(task, field, data) ?? "").slice(0, 10)}
-          disabled={busy || archived || task.reviewAccessOnly || !manager(task)}
+          disabled={
+            busy || archived || task.reviewAccessOnly || !canEditPlanning(task)
+          }
           onChange={(e) => void updateTask(task, field, e.target.value)}
         />
       );
