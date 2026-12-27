@@ -2325,7 +2325,9 @@ export async function mutate(
   }
   if (action === "users") {
     if (isExecutive(u)) requireBusinessOwner(u);
-    requireThat(isExecutive(u) || u.role === "HR_MANAGER");
+    requireThat(
+      isExecutive(u) || ["HR_MANAGER", "OPERATIONS_MANAGER"].includes(u.role),
+    );
     const existing = b.id
       ? await db.user.findUnique({ where: { id: String(b.id) } })
       : null;

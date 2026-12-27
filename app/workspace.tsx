@@ -1557,7 +1557,7 @@ function WorkspaceApp({
               <Icon name="team" />
               <span>My profile & attendance</span>
             </button>
-            {data.isBusinessOwner &&
+            {(data.isBusinessOwner || u.role === "OPERATIONS_MANAGER") &&
               navButton("Team", "team", "Team & business access")}
             {!exec &&
               navButton("Approvals", "approval", "My requests & approvals")}
@@ -1702,7 +1702,8 @@ function WorkspaceApp({
                       onClick: () => setDialog({ kind: "message" }),
                     }
                   : page === "Team" &&
-                      (data.isBusinessOwner || u.role === "HR_MANAGER")
+                      (data.isBusinessOwner ||
+                        ["HR_MANAGER", "OPERATIONS_MANAGER"].includes(u.role))
                     ? {
                         label: "Add team member",
                         icon: "plus",
@@ -2468,7 +2469,7 @@ function WorkspaceApp({
                   .filter(
                     (p) =>
                       (exec ||
-                        u.role === "HR_MANAGER" ||
+                        ["HR_MANAGER", "OPERATIONS_MANAGER"].includes(u.role) ||
                         p.center === center) &&
                       (!search ||
                         `${p.name} ${p.title}`
@@ -2515,7 +2516,7 @@ function WorkspaceApp({
                             </button>
                           )}
                           {((data.isBusinessOwner && p.accountManaged) ||
-                            (u.role === "HR_MANAGER" &&
+                            (["HR_MANAGER", "OPERATIONS_MANAGER"].includes(u.role) &&
                               p.accountManaged &&
                               p.role === "TEAM_MEMBER" &&
                               !["Executive", "Finance"].includes(
@@ -4193,7 +4194,10 @@ function FormContent({
                 onChange={(e) => setSelectedCenter(e.target.value)}
                 disabled={!!roleCenter[selectedRole]}
               >
-                {centers.map((c) => (
+                {(exec
+                  ? centers
+                  : centers.filter((c) => !["Executive", "Finance"].includes(c))
+                ).map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
