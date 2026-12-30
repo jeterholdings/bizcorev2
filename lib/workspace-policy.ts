@@ -101,6 +101,32 @@ export async function saveWorkspacePolicy(u: User, b: Record<string, unknown>) {
       config.permissions![id][center] = clean;
     }
   }
+  const oldConfig = workspaceConfig(previous.workspaceConfig);
+  const newRestrictions =
+    config.disabled!.some((key) => !oldConfig.disabled?.includes(key)) ||
+    Object.entries(config.permissions ?? {}).some(([id, rules]) =>
+      Object.entries(rules).some(([center, rule]) =>
+        Object.entries(rule).some(
+          ([key, value]) =>
+            (value === false || (key === "scope" && value !== "business")) &&
+            oldConfig.permissions?.[id]?.[center]?.[
+              key as keyof CenterPermission
+            ] !== value,
+        ),
+      ),
+    );
+  if (
+    newRestrictions &&
+    (typeof b.reason !== "string" || !b.reason.trim() || b.reason.length > 2000)
+  )
+    throw new HttpError(
+      400,
+      "Explain the reason for new restrictions (maximum 2000 characters)",
+    );
+  config.restrictionReason =
+    typeof b.reason === "string" && b.reason.trim()
+      ? b.reason.trim()
+      : oldConfig.restrictionReason;
   return db.$transaction(async (tx) => {
     // Record creation and configuration changes share this lock, preventing a disable/create race.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${businessId() + ":workspace"}))::text`;
@@ -180,8 +206,11 @@ export async function saveWorkspacePolicy(u: User, b: Record<string, unknown>) {
         action: "Workspace configuration updated",
         entityId: businessId(),
         center: "Executive",
-        details:
-          "Profile, capability choices and member permission restrictions saved",
+        details: JSON.stringify({
+          before: previous.workspaceConfig,
+          after: config,
+          reason: b.reason,
+        }),
       },
     });
     return tx.business.findUniqueOrThrow({ where: { id: businessId() } });

@@ -158,8 +158,14 @@ export function TaskWorkspace({
   }, [customizeRequest]);
   useEffect(() => {
     if (!focusStatus) return;
+    setSearch("");
+    setArchived(false);
     const names = statuses
-      .filter((option) => option.state === focusStatus.status)
+      .filter((option) =>
+        focusStatus.status === "Open"
+          ? !["Done", "Cancelled"].includes(option.state)
+          : option.state === focusStatus.status,
+      )
       .map((option) => option.name);
     setPreferences((current) => ({
       ...current,
@@ -167,6 +173,11 @@ export function TaskWorkspace({
         item.id === current.activeId
           ? {
               ...item,
+              layout: "List",
+              meMode: false,
+              showSubtasks: true,
+              groupBy: "none",
+              collapsedGroups: [],
               showClosed: ["Done", "Cancelled"].includes(focusStatus.status),
               filters: {
                 match: "all",

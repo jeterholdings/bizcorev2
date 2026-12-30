@@ -113,12 +113,20 @@ test("Task creation uses the task shell, preserves failed drafts, and submits ta
       "Prepare the launch",
     );
     assert.equal(closed, false);
+    fireEvent.change(within(dialog).getByLabelText("Repeat"), {
+      target: { value: "Weekly" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Start date"), {
+      target: { value: "2027-01-04" },
+    });
     fail = false;
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Create task" }),
     );
     await waitFor(() => assert.equal(closed, true));
     const body = writes.at(-1)!.body;
+    assert.equal(body.recurrence, "Weekly");
+    assert.equal(body.startDate, "2027-01-04");
     assert.equal(body.title, "Prepare the launch");
     assert.equal(body.description, "**Launch checklist**");
     assert.deepEqual(body.customFields, { impact: "Customers" });

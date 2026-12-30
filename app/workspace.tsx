@@ -1743,7 +1743,15 @@ function WorkspaceApp({
               {
                 label: "Open work",
                 value: openTasks.length,
-                onClick: openPersonalWork,
+                onClick: () => {
+                  setPersonalWork(false);
+                  setTaskCenter("");
+                  setSearch("");
+                  setBusinessFilter("");
+                  setStatusFilter("");
+                  setPage("Tasks & Workload");
+                  setTaskFocus({ status: "Open", request: Date.now() });
+                },
               },
               {
                 label: "Awaiting review",

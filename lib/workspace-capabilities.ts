@@ -17,6 +17,7 @@ export const optionalCapabilities = {
 } as const;
 export type WorkspaceConfig = {
   profile?: { teamSize: string; operatingModel: string };
+  restrictionReason?: string;
   disabled?: string[];
   teams?: Record<string, string[]>;
   permissions?: Record<string, Record<string, CenterPermission>>;
@@ -59,9 +60,7 @@ export function initialWorkspaceConfig(
   };
   return {
     profile: normalized,
-    disabled: Object.entries(capabilityRecommendations(normalized))
-      .filter(([, enabled]) => !enabled)
-      .map(([key]) => key),
+    disabled: [],
     permissions: {},
     teams: {},
   };

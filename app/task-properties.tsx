@@ -180,6 +180,7 @@ export function TaskProperties({
     ),
     [tags, setTags] = useState((task.tags ?? []).join(", ")),
     [type, setType] = useState(task.taskType ?? "Task"),
+    [dependencyReason, setDependencyReason] = useState(""),
     [dependencies, setDependencies] = useState(task.dependencyIds ?? []),
     [startDate, setStartDate] = useState(task.startDate?.slice(0, 10) ?? ""),
     [manage, setManage] = useState(false);
@@ -276,6 +277,16 @@ export function TaskProperties({
               ))}
           </select>
         </label>
+        {data.isBusinessOwner && (
+          <label>
+            Dependency reason
+            <textarea
+              value={dependencyReason}
+              maxLength={2000}
+              onChange={(event) => setDependencyReason(event.target.value)}
+            />
+          </label>
+        )}
         {dependencies.map((id) => (
           <button
             type="button"
@@ -305,6 +316,7 @@ export function TaskProperties({
                   .filter(Boolean),
                 taskType: type,
                 dependencyIds: dependencies,
+                dependencyReason,
                 ...(manages(data.user) ? { startDate } : {}),
               },
               "Task properties saved",

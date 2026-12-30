@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { createElement } from "react";
+import { emptyPersonalWorkspace } from "../lib/personal-workspace";
+import { defaultTaskViews } from "../lib/task-customization";
 import {
   navigationWorkspace,
   navigationDashboard,
@@ -169,6 +171,18 @@ test("role-based navigation, personal work, attendance, executive drill-down and
       "executives see summaries and inspect records without departmental sidebar tools",
       async () => {
         workspace = navigationWorkspace("EXECUTIVE", "Executive");
+        const savedViews = defaultTaskViews();
+        savedViews.views[0].meMode = true;
+        savedViews.views[0].layout = "Calendar";
+        savedViews.views[0].showSubtasks = false;
+        workspace.personalWorkspace = {
+          version: 1,
+          config: {
+            ...emptyPersonalWorkspace(),
+            taskViews: { "Executive:work": savedViews },
+          },
+        };
+
         cleanup();
         render(createElement(App));
         await screen.findByRole("heading", { name: "Needs your attention" });
@@ -196,6 +210,12 @@ test("role-based navigation, personal work, attendance, executive drill-down and
         ])
           assert.equal(nav.queryByRole("button", { name }), null);
         assert.equal(screen.queryByRole("button", { name: "Clock in" }), null);
+        fireEvent.click(screen.getByRole("button", { name: /Open work/ }));
+        await screen.findByText("Another person's assignment");
+        assert.ok(screen.getByText("My HR assignment"));
+        fireEvent.click(nav.getByRole("button", { name: "Home" }));
+        await screen.findByRole("heading", { name: "Needs your attention" });
+
         fireEvent.click(nav.getByRole("button", { name: "Finance" }));
         await screen.findByRole("heading", {
           name: "Finance overview",

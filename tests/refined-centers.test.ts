@@ -294,12 +294,17 @@ test("remaining centers preserve identity, financial distinctions, and workspace
           permissions: {},
         };
         await rejects(
-          call(owner, "workspace-policy", { version: 1, config }),
+          call(owner, "workspace-policy", {
+            version: 1,
+            config,
+            reason: "Owner-approved test restriction",
+          }),
           409,
         );
         await call(hr, "records", { ...hiring, status: "Completed" });
         const saved = (await call(owner, "workspace-policy", {
           version: 1,
+          reason: "Owner-approved test restriction",
           config,
         })) as { workspaceVersion: number };
         assert.equal(saved.workspaceVersion, 2);
@@ -322,11 +327,19 @@ test("remaining centers preserve identity, financial distinctions, and workspace
         const view = await withBusiness(hr, business.id, snapshot);
         assert.ok(view.records.some((r) => r.id === hiring.id));
         await rejects(
-          call(owner, "workspace-policy", { version: 1, config }),
+          call(owner, "workspace-policy", {
+            version: 1,
+            config,
+            reason: "Owner-approved test restriction",
+          }),
           409,
         );
         await rejects(
-          call(hr, "workspace-policy", { version: 2, config }),
+          call(hr, "workspace-policy", {
+            version: 2,
+            config,
+            reason: "Owner-approved test restriction",
+          }),
           403,
         );
       },
@@ -341,7 +354,11 @@ test("remaining centers preserve identity, financial distinctions, and workspace
           disabled: ["hiring"],
           permissions: { [hr.id]: { HR: { edit: false, scope: "assigned" } } },
         };
-        await call(owner, "workspace-policy", { version: 2, config });
+        await call(owner, "workspace-policy", {
+          version: 2,
+          config,
+          reason: "Owner-approved test restriction",
+        });
         await rejects(
           call(hr, "records", { ...own, title: "Forbidden edit" }),
           403,
@@ -358,6 +375,7 @@ test("remaining centers preserve identity, financial distinctions, and workspace
         assert.ok(!view.records.some((r) => r.id === other.id));
         await call(owner, "workspace-policy", {
           version: 3,
+          reason: "Owner-approved test restriction",
           config: {
             ...config,
             permissions: { [hr.id]: { HR: { view: false } } },

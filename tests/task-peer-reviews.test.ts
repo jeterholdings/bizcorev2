@@ -142,7 +142,11 @@ test("Atomic task updates and teammate reviews stay scoped, preserve task status
       (await db.task.findUniqueOrThrow({ where: { id: task.id } })).version,
       task.version,
     );
-    assert.ok(!(await view(reviewer)).tasks.some((row) => row.id === task.id));
+    assert.ok(
+      (await view(reviewer)).tasks.some(
+        (row) => row.id === task.id && row.reviewAccessOnly,
+      ),
+    );
     await db.notification.deleteMany({ where: { businessId: business } });
     const request = (await call(requester, "task-review-request", {
       taskId: task.id,
@@ -345,8 +349,8 @@ test("Atomic task updates and teammate reviews stay scoped, preserve task status
       version: cancellable.version,
     });
     assert.ok(
-      !(await view(reviewer)).tasks.some(
-        (row) => row.id === cancellationTask.id,
+      (await view(reviewer)).tasks.some(
+        (row) => row.id === cancellationTask.id && row.reviewAccessOnly,
       ),
     );
   } finally {

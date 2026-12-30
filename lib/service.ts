@@ -1,3 +1,9 @@
+import { canViewTask } from "./config";
+import {
+  materializeRecurringTasks,
+  recurrenceValue,
+  validateRecurringDates,
+} from "./task-recurrence";
 import { taskSummaryMutation } from "./task-summary-service";
 import { taskReviewRequestMutation } from "./task-review-service";
 import { canReceiveTaskReview } from "./task-review-access";
@@ -228,6 +234,7 @@ export async function login(email: unknown, password: unknown, ip: string) {
 export async function snapshot(u: User) {
   const selected = businessId(),
     activeBusiness = currentBusiness();
+  await materializeRecurringTasks(selected);
   const [
     users,
     businesses,
@@ -355,7 +362,7 @@ export async function snapshot(u: User) {
   ]);
   const visibleTasks = tasks.filter(
     (task) =>
-      canTask(u, task) ||
+      canViewTask(u, task) ||
       (canReceiveTaskReview(u, task) &&
         task.reviewRequests.some(
           (request) =>
@@ -456,6 +463,9 @@ export async function snapshot(u: User) {
       (r) =>
         canAction(u, r.center, "view") &&
         (recordAccess(u, r) ||
+          (r.module === "Content Studio" &&
+            canCenter(u, r.center) &&
+            scopeAllows(u, r.center, r)) ||
           (canCenter(u, "Operations") &&
             r.center === "Operations" &&
             publishedProcess(r)) ||
@@ -886,6 +896,8 @@ export async function mutate(
         "assigneeIds",
         "priority",
         "dueDate",
+        "startDate",
+        "recurrence",
         "estimatedHours",
         "status",
         "evidence",
@@ -1044,6 +1056,11 @@ export async function mutate(
           (b.businessId || null) === existing.businessId &&
           (date(b.dueDate)?.toISOString() ?? null) ===
             (existing.dueDate?.toISOString() ?? null) &&
+          (b.startDate === undefined
+            ? (existing.startDate?.toISOString() ?? null)
+            : (date(b.startDate)?.toISOString() ?? null)) ===
+            (existing.startDate?.toISOString() ?? null) &&
+          (b.recurrence ?? existing.recurrence) === existing.recurrence &&
           b.priority === existing.priority &&
           numeric(b.estimatedHours) === existing.estimatedHours,
         "Only managers can change task assignments or planning",
@@ -1235,17 +1252,21 @@ export async function mutate(
               ? existing!.reviewOutcome
               : "",
       priority: text(b.priority ?? "Normal", "Priority"),
+      startDate:
+        b.startDate === undefined
+          ? (existing?.startDate ?? null)
+          : date(b.startDate),
+      recurrence: recurrenceValue(
+        b.recurrence ?? existing?.recurrence ?? "None",
+      ),
       dueDate: date(b.dueDate),
       estimatedHours: numeric(b.estimatedHours),
       evidence: optional(b.evidence, 2000),
       delayReason: optional(b.delayReason),
     };
-    if (
-      existing?.startDate &&
-      data.dueDate &&
-      existing.startDate > data.dueDate
-    )
+    if (data.startDate && data.dueDate && data.startDate > data.dueDate)
       fail(400, "Due date must be on or after the start date");
+    validateRecurringDates(data.recurrence, data.startDate, data.dueDate);
     if (!["Low", "Normal", "High", "Critical"].includes(data.priority))
       fail(400, "Invalid priority");
     if (data.evidence && !/^https?:\/\//.test(data.evidence))
@@ -1281,6 +1302,8 @@ export async function mutate(
                   status: existing.status,
                   statusLabel: existing.statusLabel,
                   dueDate: existing.dueDate,
+                  startDate: existing.startDate,
+                  recurrence: existing.recurrence,
                   evidence: existing.evidence,
                   priority: existing.priority,
                   estimatedHours: existing.estimatedHours,

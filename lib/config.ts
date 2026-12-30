@@ -505,6 +505,20 @@ export const canCenter = (u: Actor, c: string) =>
   canAction(u, c, "view") &&
   (isExecutive(u) || u.center === c || !!u.centerAccess?.includes(c));
 export const manages = (u: Actor) => u.role !== "TEAM_MEMBER";
+/** Shared task visibility has no assignment or onboarding-date restriction.
+ * Explicit owner-configured view/scope restrictions still apply. */
+export const canViewTask = (
+  u: Actor,
+  t: {
+    center: string;
+    assigneeId: string;
+    assigneeIds?: string[];
+    creatorId: string;
+  },
+) =>
+  isExecutive(u) ||
+  (canAction(u, t.center, "view") && scopeAllows(u, t.center, t));
+
 export const canTask = (
   u: Actor,
   t: {
