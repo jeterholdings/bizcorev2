@@ -1,3 +1,4 @@
+import { validateRecurringDates } from "./task-recurrence";
 import type { User, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { taskFollowerIds } from "./task-popup-service";
@@ -33,7 +34,21 @@ export async function validateTaskDependencies(
   u: User,
   task: { id: string; status: string },
   dependencyIds: string[],
+  reason?: unknown,
 ) {
+  const previous = await tx.task.findUniqueOrThrow({ where: { id: task.id } });
+  if (dependencyIds.some((id) => !previous.dependencyIds.includes(id))) {
+    if (currentBusiness().ownerId !== u.id)
+      throw new HttpError(
+        403,
+        "The business owner must approve new task dependencies",
+      );
+    if (typeof reason !== "string" || !reason.trim() || reason.length > 2000)
+      throw new HttpError(
+        400,
+        "Explain why these dependencies are necessary (maximum 2000 characters)",
+      );
+  }
   if (dependencyIds.includes(task.id))
     throw new HttpError(400, "A task cannot depend on itself");
   const dependencies = await tx.task.findMany({
@@ -123,7 +138,13 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
       b.dependencyIds === undefined
         ? task.dependencyIds
         : stringList(b.dependencyIds, 50);
-    await validateTaskDependencies(tx, u, task, dependencyIds);
+    await validateTaskDependencies(
+      tx,
+      u,
+      task,
+      dependencyIds,
+      b.dependencyReason,
+    );
     let startDate = task.startDate;
     if (b.startDate !== undefined) {
       if (!(
@@ -141,6 +162,7 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
       if (startDate && task.dueDate && startDate > task.dueDate)
         throw new HttpError(400, "Start date must be before the due date");
     }
+    validateRecurringDates(task.recurrence, startDate, task.dueDate);
     const lock = await tx.task.updateMany({
       where: {
         id: task.id,
@@ -182,6 +204,7 @@ export async function taskProperties(u: User, b: Record<string, unknown>) {
             tags,
             taskType,
             dependencyIds,
+            dependencyReason: b.dependencyReason,
             startDate,
           },
         }),
@@ -365,6 +388,7 @@ export async function bulkTasks(u: User, b: Record<string, unknown>) {
         throw new HttpError(400, "Invalid due date");
       if (date && task.startDate && date < task.startDate)
         throw new HttpError(400, "Due date must be after the start date");
+      validateRecurringDates(task.recurrence, task.startDate, date);
       data.dueDate = date;
     }
     if (patch.status !== undefined) {

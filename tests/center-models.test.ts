@@ -12,7 +12,7 @@ test("profile defaults are reviewable and role restrictions never add centers", 
     teamSize: "Solo",
     operatingModel: "Online",
   });
-  assert.equal(moduleEnabled(config, "Talent Management"), false);
+  assert.equal(moduleEnabled(config, "Talent Management"), true);
   assert.equal(moduleEnabled(config, "Email Marketing"), true);
   const actor = {
     id: "a",

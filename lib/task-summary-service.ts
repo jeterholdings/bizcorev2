@@ -1,3 +1,4 @@
+import { recurrenceValue, validateRecurringDates } from "./task-recurrence";
 import type { Prisma, User } from "@prisma/client";
 import { db } from "./db";
 import {
@@ -29,6 +30,7 @@ const allowed = [
   "priority",
   "dueDate",
   "startDate",
+  "recurrence",
   "estimatedHours",
   "assigneeIds",
   "taskType",
@@ -36,6 +38,7 @@ const allowed = [
   "customFields",
   "evidence",
   "dependencyIds",
+  "dependencyReason",
   "checklist",
   "milestones",
 ];
@@ -45,6 +48,7 @@ const planningFields = [
   "priority",
   "dueDate",
   "startDate",
+  "recurrence",
   "estimatedHours",
   "assigneeIds",
 ];
@@ -130,6 +134,9 @@ export async function taskSummaryMutation(
     const start = "startDate" in patch ? date(patch.startDate) : task.startDate;
     if (start && due && start > due)
       throw new HttpError(400, "Start date must be on or before the due date");
+    const recurrence = recurrenceValue(patch.recurrence ?? task.recurrence);
+    validateRecurringDates(recurrence, start, due);
+    if ("recurrence" in patch) data.recurrence = recurrence;
     if ("dueDate" in patch) data.dueDate = due;
     if ("startDate" in patch) data.startDate = start;
     if ("assigneeIds" in patch) {
@@ -177,7 +184,7 @@ export async function taskSummaryMutation(
     }
     if ("dependencyIds" in patch) {
       const ids = stringList(patch.dependencyIds, 50);
-      await validateTaskDependencies(tx, u, task, ids);
+      await validateTaskDependencies(tx, u, task, ids, patch.dependencyReason);
       data.dependencyIds = ids;
     }
     for (const field of ["checklist", "milestones"] as const)
@@ -207,6 +214,7 @@ export async function taskSummaryMutation(
           before: Object.fromEntries(
             keys.map((key) => [key, task[key as keyof typeof task]]),
           ),
+          dependencyReason: patch.dependencyReason,
           after: Object.fromEntries(
             keys.map((key) => [key, saved[key as keyof typeof saved]]),
           ),

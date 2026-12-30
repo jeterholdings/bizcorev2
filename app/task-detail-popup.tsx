@@ -501,6 +501,7 @@ export function TaskDetailPopup({
     Description: { source: task.description, field: "description" },
     Assignees: { source: assigned, field: "assigneeIds" },
     Priority: { source: task.priority, field: "priority" },
+    Repeat: { source: task.recurrence ?? "None", field: "recurrence" },
     "Due date": { source: task.dueDate?.slice(0, 10) || "", field: "dueDate" },
     "Start date": {
       source: task.startDate?.slice(0, 10) || "",
@@ -1503,6 +1504,25 @@ export function TaskDetailPopup({
                       editor: select(
                         "Priority",
                         ["Low", "Normal", "High", "Critical"].map((name) => ({
+                          id: name,
+                          name,
+                        })),
+                      ),
+                    },
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Repeat</dt>
+                <dd>
+                  {field(
+                    "Repeat",
+                    task.recurrence ?? "None",
+                    (value) => ({ recurrence: value }),
+                    {
+                      editor: select(
+                        "Repeat",
+                        ["None", "Daily", "Weekly", "Monthly"].map((name) => ({
                           id: name,
                           name,
                         })),
@@ -2524,7 +2544,7 @@ export function TaskDetailPopup({
           {pendingSummary.length
             ? `${pendingSummary.length} unsaved task field${pendingSummary.length === 1 ? "" : "s"}`
             : task.reviewAccessOnly
-              ? "Review access · task fields are read only"
+              ? "Shared access · task fields are read only"
               : "Task changes are saved"}
         </span>
         <button

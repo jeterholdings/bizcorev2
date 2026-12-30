@@ -99,6 +99,8 @@ model Business {
  createdAt DateTime @default(now())
 }
 model Task {
+ recurrence String @default("None")
+ recurrenceSourceId String? @unique
  reviewRequests TaskReviewRequest[]
  attachments TaskAttachment[]
  userPreferences TaskUserPreference[]

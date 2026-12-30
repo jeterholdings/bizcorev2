@@ -114,6 +114,8 @@ export function TaskCreatePopup({
     assigneeIds: [] as string[],
     priority: "Normal",
     dueDate: "",
+    startDate: "",
+    recurrence: "None",
     estimatedHours: "0",
     evidence: "",
     delayReason: "",
@@ -500,6 +502,37 @@ export function TaskCreatePopup({
                       ))}
                     </select>
                   </div>
+                )}
+              </CreateField>
+              <CreateField
+                label="Repeat"
+                hint="The next dated occurrence is created after this task is completed. Choose None to stop repeating."
+              >
+                {(id) => (
+                  <select
+                    id={id}
+                    value={draft.recurrence}
+                    onChange={(event) =>
+                      update("recurrence", event.target.value)
+                    }
+                  >
+                    {["None", "Daily", "Weekly", "Monthly"].map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                )}
+              </CreateField>
+              <CreateField label="Start date">
+                {(id) => (
+                  <DateInput
+                    id={id}
+                    name="startDate"
+                    type="date"
+                    value={draft.startDate}
+                    onChange={(event) =>
+                      update("startDate", event.target.value)
+                    }
+                  />
                 )}
               </CreateField>
               <CreateField label="Due date">

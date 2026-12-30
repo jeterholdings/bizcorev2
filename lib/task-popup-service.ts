@@ -2,7 +2,13 @@ import { hasTaskReviewAccess } from "./task-review-service";
 import type { Prisma, User } from "@prisma/client";
 import { db } from "./db";
 import { businessId, businessMember } from "./business-context";
-import { canAction, canTask, isExecutive, manages } from "./config";
+import {
+  canViewTask,
+  canAction,
+  canTask,
+  isExecutive,
+  manages,
+} from "./config";
 import { HttpError } from "./errors";
 import { taskAssignees } from "./task-collaboration";
 
@@ -23,7 +29,7 @@ export async function popupTask(u: User, id: unknown, write = false) {
   if (
     write
       ? !canTask(u, task) || !canAction(u, task.center, "edit")
-      : !canTask(u, task) && !(await hasTaskReviewAccess(u, task))
+      : !canViewTask(u, task) && !(await hasTaskReviewAccess(u, task))
   )
     throw new HttpError(403, "Access denied");
   if (write && task.archived)

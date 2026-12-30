@@ -58,6 +58,7 @@ export type Task = {
   tags?: string[];
   taskType?: string;
   startDate?: string | null;
+  recurrence?: string;
   dependencyIds?: string[];
   assigneeIds?: string[];
   archived?: boolean;

@@ -192,6 +192,7 @@ test("Shared task configuration, dependencies, required fields, and bulk edits s
         id: a.id,
         version: 1,
         dependencyIds: [foreign.id],
+        dependencyReason: "Validate business boundary",
       }),
       403,
     );
@@ -200,9 +201,15 @@ test("Shared task configuration, dependencies, required fields, and bulk edits s
       version: 1,
       customFields: { effort: 4 },
       dependencyIds: [b.id],
+      dependencyReason: "First task needs second delivery",
     });
     await rejection(
-      call("task-properties", { id: b.id, version: 1, dependencyIds: [a.id] }),
+      call("task-properties", {
+        id: b.id,
+        version: 1,
+        dependencyIds: [a.id],
+        dependencyReason: "Validate cycle detection",
+      }),
       400,
     );
     await rejection(

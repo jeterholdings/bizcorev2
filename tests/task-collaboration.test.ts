@@ -97,8 +97,10 @@ test("Shared tasks, breakdowns, review, notifications, history, and archive resp
             (await view(user)).tasks.some((item) => item.id === task.id),
           );
         assert.equal(
-          (await view(outsider)).tasks.some((item) => item.id === task.id),
-          false,
+          (await view(outsider)).tasks.some(
+            (item) => item.id === task.id && item.reviewAccessOnly,
+          ),
+          true,
         );
         await rejects(
           call(outsider, "task-breakdown", {

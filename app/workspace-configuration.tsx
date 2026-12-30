@@ -24,6 +24,7 @@ export function WorkspaceConfiguration({
   const [config, setConfig] = useState(() =>
     workspaceConfig(business.workspaceConfig),
   );
+  const [reason, setReason] = useState("");
   const [member, setMember] = useState("");
   const [center, setCenter] = useState("Operations");
   const rule = config.permissions?.[member]?.[center] ?? {};
@@ -217,12 +218,20 @@ export function WorkspaceConfiguration({
               </>
             )}
           </details>
+          <label>
+            Reason for access restrictions
+            <textarea
+              value={reason}
+              maxLength={2000}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
           <button
             disabled={busy}
             onClick={() =>
               save(
                 "workspace-policy",
-                { version: business.workspaceVersion ?? 1, config },
+                { version: business.workspaceVersion ?? 1, config, reason },
                 "Workspace configuration saved",
               )
             }
@@ -230,6 +239,86 @@ export function WorkspaceConfiguration({
             Save workspace configuration
           </button>
         </>
+      )}
+      {data.isBusinessOwner && (
+        <details open>
+          <summary>Restriction review</summary>
+          <p>
+            Shared task history is visible across the business, including work
+            created before a teammate joined. Personal My work lists still show
+            assigned tasks.
+          </p>
+          <p>
+            Only the business owner can save access restrictions or add task
+            dependencies. New restrictions require a reason recorded in the
+            audit history.
+          </p>
+          <p>
+            Last recorded reason:{" "}
+            {workspaceConfig(business.workspaceConfig).restrictionReason ||
+              "No reason recorded for existing restrictions"}
+          </p>
+          <h3>Configured restrictions</h3>
+          <ul>
+            {(config.disabled ?? []).map((key) => (
+              <li key={key}>Disabled capability: {key}</li>
+            ))}
+            {Object.entries(config.permissions ?? {}).flatMap(([id, rules]) =>
+              Object.entries(rules).flatMap(([area, rule]) =>
+                Object.entries(rule)
+                  .filter(
+                    ([key, value]) =>
+                      value === false ||
+                      (key === "scope" && value !== "business"),
+                  )
+                  .map(([key, value]) => (
+                    <li key={`${id}-${area}-${key}`}>
+                      {data.users.find((user) => user.id === id)?.name ?? id} ·{" "}
+                      {area} · {key}: {String(value)}
+                    </li>
+                  )),
+              ),
+            )}
+          </ul>
+          <h3>Task dependencies</h3>
+          {data.tasks
+            .filter((task) => task.dependencyIds?.length)
+            .map((task) => (
+              <div key={task.id}>
+                <p>
+                  {task.title}: waiting on{" "}
+                  {task
+                    .dependencyIds!.map(
+                      (id) =>
+                        data.tasks.find((candidate) => candidate.id === id)
+                          ?.title ?? id,
+                    )
+                    .join(", ")}
+                </p>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    save(
+                      "task-summary",
+                      {
+                        id: task.id,
+                        version: task.version,
+                        patch: { dependencyIds: [] },
+                      },
+                      "Dependencies removed",
+                    )
+                  }
+                >
+                  Remove dependencies from {task.title}
+                </button>
+              </div>
+            ))}
+          <p>
+            Business membership, client-source authorization, validation,
+            conflict checks and audit history protect data and are retained. The
+            full review is documented in the repository.
+          </p>
+        </details>
       )}
       <details>
         <summary>Deleted capabilities</summary>
