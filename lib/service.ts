@@ -27,6 +27,7 @@ import {
   addTaskComment,
   taskPopupMutation,
   taskFollowerIds,
+  notifyTaskParticipants,
 } from "./task-popup-service";
 import {
   taskAssignees,
@@ -729,6 +730,12 @@ export async function mutate(
           completedAt: b.done ? new Date() : null,
         },
       });
+      await notifyTaskParticipants(
+        tx,
+        u,
+        task!,
+        b.done ? "completed a process step" : "reopened a process step",
+      );
     });
     await audit(
       u,

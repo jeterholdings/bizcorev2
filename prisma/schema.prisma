@@ -285,6 +285,16 @@ model Message {
  createdAt DateTime @default(now())
 }
 model Notification {
+ emailStatus String @default("Pending")
+ emailAttempts Int @default(0)
+ emailNextAttemptAt DateTime @default(now())
+ emailSentAt DateTime?
+ emailFirstAttemptAt DateTime?
+ emailProviderId String?
+ emailPayload Json?
+ emailLeaseToken String?
+ emailError String @default("")
+ @@index([emailStatus, emailNextAttemptAt])
  recordId String?
  record Record? @relation(fields: [recordId], references: [id], onDelete: SetNull)
  @@index([recordId])

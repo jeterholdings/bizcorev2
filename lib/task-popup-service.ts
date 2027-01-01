@@ -59,6 +59,29 @@ export async function taskFollowerIds(task: {
   }
   return ids;
 }
+/** Shared activity recipients, excluding the person performing the action. */
+export async function notifyTaskParticipants(
+  tx: Prisma.TransactionClient,
+  u: User,
+  task: Awaited<ReturnType<typeof popupTask>>,
+  activity: string,
+) {
+  const recipients = [
+    ...new Set([
+      ...taskAssignees(task),
+      task.creatorId,
+      ...(await taskFollowerIds(task)),
+    ]),
+  ].filter((id) => id !== u.id);
+  await tx.notification.createMany({
+    data: recipients.map((userId) => ({
+      userId,
+      businessId: businessId(),
+      taskId: task.id,
+      title: `${u.name} ${activity} on “${task.title}”`,
+    })),
+  });
+}
 async function eligible(
   u: User,
   task: Awaited<ReturnType<typeof popupTask>>,
@@ -187,6 +210,7 @@ export async function taskPopupMutation(
       );
     return db.$transaction(async (tx) => {
       await tx.taskAttachment.delete({ where: { id: file.id } });
+      await notifyTaskParticipants(tx, u, task, "removed an attachment");
       await tx.audit.create({
         data: {
           actorId: u.id,
@@ -265,19 +289,23 @@ export async function taskPopupMutation(
       throw new HttpError(409, "This comment changed. Refresh and try again.");
     const recipients = [
       ...new Set([
+        ...taskAssignees(task),
+        task.creatorId,
+        ...(await taskFollowerIds(task)),
         comment.authorId,
+        ...(comment.assigneeId ? [comment.assigneeId] : []),
         ...(b.operation === "assign" && b.assigneeId
           ? [String(b.assigneeId)]
           : []),
       ]),
     ].filter((id) => id !== u.id);
-    if (["assign", "resolve"].includes(String(b.operation)))
+    if (["assign", "resolve", "edit", "react"].includes(String(b.operation)))
       await tx.notification.createMany({
         data: recipients.map((userId) => ({
           userId,
           businessId: businessId(),
           taskId: task.id,
-          title: `${u.name} ${b.operation === "assign" ? "assigned a comment" : b.resolved ? "resolved a comment" : "reopened a comment"} on “${task.title}”`,
+          title: `${u.name} ${b.operation === "assign" ? "assigned a comment" : b.operation === "edit" ? "edited a comment" : b.operation === "react" ? "reacted to a comment" : b.resolved ? "resolved a comment" : "reopened a comment"} on “${task.title}”`,
         })),
       });
     await tx.audit.create({

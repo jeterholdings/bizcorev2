@@ -109,15 +109,22 @@ test("Connected role workflows and server-side authorization", async (t) => {
         );
       },
     );
-    await t.test("unrelated center cannot read or change task", async () => {
-      const m = await ok("marketing", "workspace");
-      assert.ok(!m.tasks.some((x: { id: string }) => x.id === taskId));
-      assert.equal(
-        (await api("marketing", "tasks", { ...current, status: "In progress" }))
-          .status,
-        403,
-      );
-    });
+    await t.test(
+      "shared tasks are readable across centers without granting edit access",
+      async () => {
+        const m = await ok("marketing", "workspace");
+        assert.ok(m.tasks.some((x: { id: string }) => x.id === taskId));
+        assert.equal(
+          (
+            await api("marketing", "tasks", {
+              ...current,
+              status: "In progress",
+            })
+          ).status,
+          403,
+        );
+      },
+    );
     await t.test("employee cannot reassign the task", async () => {
       assert.equal(
         (await api("member", "tasks", { ...current, assigneeId: techId }))

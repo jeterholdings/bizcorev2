@@ -10,7 +10,8 @@ import {
 import { industryKey } from "@/lib/industries";
 import { db } from "@/lib/db";
 import { withBusiness, accessibleBusinesses } from "@/lib/business-context";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { processNotificationEmails } from "@/lib/notification-email";
 import {
   authenticate,
   login,
@@ -44,10 +45,16 @@ async function handle(
   try {
     const { path } = await ctx.params;
     const action = path.join("/");
-    if (action === "workspace-jobs" && req.method === "GET")
-      return NextResponse.json(await runWorkspaceJobs(req), {
-        headers: { "Cache-Control": "no-store" },
-      });
+    if (
+      ["workspace-jobs", "notification-jobs"].includes(action) &&
+      req.method === "GET"
+    )
+      return NextResponse.json(
+        await runWorkspaceJobs(req, action === "notification-jobs"),
+        {
+          headers: { "Cache-Control": "no-store" },
+        },
+      );
     if (path[0] === "marketing-unsubscribe" && path.length === 2) {
       const [_, token] = path;
       const headers = {
@@ -214,6 +221,16 @@ async function handle(
         undefined,
       async (actor) => {
         await portalRestriction(actor, action, req.method);
+        if (req.method === "POST" || action === "workspace")
+          after(async () => {
+            try {
+              await processNotificationEmails();
+            } catch {
+              console.error(
+                "Notification email worker failed; queued notifications will be retried",
+              );
+            }
+          });
         if (action === "portal-context" && req.method === "GET")
           return NextResponse.json(await portalContext(actor), {
             headers: { "Cache-Control": "private, no-store" },
