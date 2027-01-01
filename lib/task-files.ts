@@ -2,7 +2,11 @@ import type { User } from "@prisma/client";
 import { db } from "./db";
 import { businessId } from "./business-context";
 import { HttpError } from "./errors";
-import { attachmentSelect, popupTask } from "./task-popup-service";
+import {
+  attachmentSelect,
+  popupTask,
+  notifyTaskParticipants,
+} from "./task-popup-service";
 
 const MAX = 3 * 1024 * 1024;
 export async function uploadTaskFile(req: Request, u: User) {
@@ -67,6 +71,7 @@ export async function uploadTaskFile(req: Request, u: User) {
       },
       select: attachmentSelect,
     });
+    await notifyTaskParticipants(tx, u, task, "added an attachment");
     await tx.audit.create({
       data: {
         actorId: u.id,

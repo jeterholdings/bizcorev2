@@ -1,3 +1,4 @@
+import { emailProvider as provider } from "./email-config";
 import { moduleEnabled } from "./workspace-capabilities";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { MarketingDelivery, Prisma, User } from "@prisma/client";
@@ -36,33 +37,7 @@ const escapeHtml = (copy: string) =>
       })[char]!,
   );
 
-function provider() {
-  const sink = process.env.BIZCORE_EMAIL_TEST_URL;
-  const localTest = Boolean(
-    sink &&
-    process.env.APP_ENV !== "production" &&
-    /^http:\/\/127\.0\.0\.1:\d+\/emails$/.test(sink),
-  );
-  const key = process.env.BIZCORE_EMAIL_API_KEY;
-  const from = process.env.BIZCORE_EMAIL_FROM;
-  const footer = process.env.BIZCORE_EMAIL_FOOTER;
-  const rawOrigin =
-    process.env.BIZCORE_EMAIL_ORIGIN ??
-    (localTest ? "http://127.0.0.1:3000" : "");
-  const origin = URL.canParse(rawOrigin) ? new URL(rawOrigin).origin : "";
-  if (
-    !origin ||
-    (!localTest && (!key || !from || !footer || !origin.startsWith("https://")))
-  )
-    return;
-  return {
-    endpoint: localTest ? sink! : "https://api.resend.com/emails",
-    key,
-    from: from ?? "BizCore Test <sender@example.test>",
-    footer: footer ?? "Local test only",
-    origin,
-  };
-}
+export { emailProvider as provider } from "./email-config";
 
 export async function marketingEmailSnapshot(user: User) {
   if (!emailAccess(user))
@@ -333,7 +308,7 @@ type DeliveryContent = Pick<
   MarketingDelivery,
   "email" | "subject" | "body" | "previewText" | "cta" | "ctaUrl"
 >;
-async function sendEmail(
+export async function sendEmail(
   settings: NonNullable<ReturnType<typeof provider>>,
   content: DeliveryContent,
   id: string,

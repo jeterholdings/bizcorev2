@@ -20,6 +20,8 @@ if (environment === "production" && process.env.SEED_STAGING === "true")
 if (Buffer.from(process.env.ATD_ENCRYPTION_KEY ?? "", "base64").length !== 32)
   throw new Error("Configure a persistent 32-byte base64 ATD_ENCRYPTION_KEY");
 run("npx", ["prisma", "generate"]);
+if (environment === "production")
+  run("node", ["--import", "tsx", "scripts/check-notification-email.ts"]);
 run("npm", ["run", "typecheck"]);
 run("npx", ["prisma", "migrate", "deploy"]);
 if (environment === "staging" && process.env.SEED_STAGING === "true")

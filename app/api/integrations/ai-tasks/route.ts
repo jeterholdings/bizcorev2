@@ -1,9 +1,21 @@
 import { receiveAiTask } from "@/lib/task-api";
 import { HttpError } from "@/lib/errors";
+import { after } from "next/server";
+import { processNotificationEmails } from "@/lib/notification-email";
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
-    return Response.json(await receiveAiTask(request), {
+    const result = await receiveAiTask(request);
+    after(async () => {
+      try {
+        await processNotificationEmails();
+      } catch {
+        console.error(
+          "Notification email worker failed; queued notifications will be retried",
+        );
+      }
+    });
+    return Response.json(result, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {

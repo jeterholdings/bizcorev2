@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { HttpError } from "./errors";
-import { taskItems, statusOptions } from "./task-collaboration";
+import { taskAssignees, taskItems, statusOptions } from "./task-collaboration";
 
 export function recurrenceValue(value: unknown): string {
   if (!["None", "Daily", "Weekly", "Monthly"].includes(String(value)))
@@ -143,6 +143,16 @@ export async function materializeRecurringTasks(businessId: string) {
           action: "Recurring task created",
           details: `Next occurrence of ${task.id}`,
         },
+      });
+      await tx.notification.createMany({
+        data: [...new Set(taskAssignees(next))]
+          .filter((id) => id !== next.creatorId)
+          .map((userId) => ({
+            userId,
+            businessId,
+            taskId: next.id,
+            title: `Recurring assignment ready · ${next.title}`,
+          })),
       });
     }
   });

@@ -275,7 +275,10 @@ export async function createHandoffReminders(now = new Date()) {
   });
 }
 
-export async function runWorkspaceJobs(request: Request) {
+export async function runWorkspaceJobs(
+  request: Request,
+  notificationsOnly = false,
+) {
   const secret = process.env.CRON_SECRET ?? "";
   const supplied = Buffer.from(request.headers.get("authorization") ?? "");
   const expected = Buffer.from(`Bearer ${secret}`);
@@ -285,9 +288,16 @@ export async function runWorkspaceJobs(request: Request) {
     !timingSafeEqual(supplied, expected)
   )
     throw new HttpError(401, "Invalid jobs credential");
-  const [reminders, email] = await Promise.all([
-    createHandoffReminders(),
+  const { processNotificationEmails } = await import("./notification-email");
+  if (notificationsOnly) return processNotificationEmails(40);
+  const reminders = await createHandoffReminders();
+  const [email, notifications] = await Promise.all([
     processMarketingQueue(),
+    processNotificationEmails(40),
   ]);
-  return { reminders: reminders.count, email: email.processed };
+  return {
+    reminders: reminders.count,
+    email: email.processed,
+    notifications: notifications.processed,
+  };
 }
