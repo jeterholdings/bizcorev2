@@ -367,6 +367,10 @@ export function CrmWorkspace({
                 <dd>{contact.source || "Not recorded"}</dd>
               </div>
               <div>
+                <dt>Tags</dt>
+                <dd>{contact.tags?.join(", ") || "None"}</dd>
+              </div>
+              <div>
                 <dt>Follow-up</dt>
                 <dd>{date(contact.followUpAt)}</dd>
               </div>

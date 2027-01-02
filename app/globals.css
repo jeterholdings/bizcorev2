@@ -9259,3 +9259,24 @@ body:has(.task-popup) > .overlay {
 .atd-native-workbench summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
 .atd-native-media { width: 100%; height: min(70vh, 640px); min-height: 260px; background: #f0f5ef; }
 .atd-native-media iframe, .atd-native-media video, .atd-native-media img { width: 100%; height: 100%; object-fit: contain; border: 0; }
+
+/* Native marketing funnels */
+.funnel-public { max-width: 700px; margin: 48px auto; padding: 20px; }
+.funnel-builder .field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.funnel-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.funnel-flow li { border: 1px solid var(--line, #d5dfe4); border-radius: 8px; padding: 14px; margin: 12px 0; }
+.funnel-builder article { margin: 16px 0; }
+@media (max-width: 760px) { .funnel-columns { grid-template-columns: 1fr; } .funnel-public { margin: 12px auto; } }
+.funnel-public .edit-form {
+  display: grid;
+  gap: 18px;
+  padding: 20px 0;
+}
+.funnel-public .field { margin: 0; }
+.funnel-public label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.funnel-public input[type="checkbox"] { flex: none; margin-top: 4px; }
+.funnel-public .edit-form > button { width: 100%; }

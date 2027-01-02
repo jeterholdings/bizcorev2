@@ -32,11 +32,7 @@ export function revisionPages(u: Person, center: string) {
       ? ["Invoices & Reconciliation", "Integration Handoffs"]
       : []),
     ...(center === "Marketing"
-      ? [
-          "Content Calendar",
-          ...(manages(u) ? ["Email Marketing"] : []),
-          "Marketing Tools",
-        ]
+      ? ["Content Calendar", "Email Marketing", "Marketing Tools"]
       : []),
     ...(isExecutive(u) || u.role === "OPERATIONS_MANAGER"
       ? ["Weekly Delivery", "Planning Horizon"]

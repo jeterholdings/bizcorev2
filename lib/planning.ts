@@ -1,3 +1,4 @@
+import { processFunnelQueue } from "./funnels";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { User } from "@prisma/client";
 import { businessId, businessMember } from "./business-context";
@@ -278,6 +279,7 @@ export async function createHandoffReminders(now = new Date()) {
 export async function runWorkspaceJobs(
   request: Request,
   notificationsOnly = false,
+  funnelsOnly = false,
 ) {
   const secret = process.env.CRON_SECRET ?? "";
   const supplied = Buffer.from(request.headers.get("authorization") ?? "");
@@ -288,16 +290,19 @@ export async function runWorkspaceJobs(
     !timingSafeEqual(supplied, expected)
   )
     throw new HttpError(401, "Invalid jobs credential");
+  if (funnelsOnly) return processFunnelQueue();
   const { processNotificationEmails } = await import("./notification-email");
   if (notificationsOnly) return processNotificationEmails(40);
   const reminders = await createHandoffReminders();
-  const [email, notifications] = await Promise.all([
+  const [email, notifications, funnels] = await Promise.all([
     processMarketingQueue(),
     processNotificationEmails(40),
+    processFunnelQueue(),
   ]);
   return {
     reminders: reminders.count,
     email: email.processed,
+    funnels: funnels.processed,
     notifications: notifications.processed,
   };
 }

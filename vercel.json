@@ -11,6 +11,10 @@
     {
       "path": "/api/notification-jobs",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/funnel-jobs",
+      "schedule": "*/5 * * * *"
     }
   ],
   "functions": {

@@ -1,4 +1,5 @@
 "use client";
+import { FunnelBuilder } from "./funnel-builder";
 import { DateInput } from "./date-input";
 import { formatDateTime } from "../lib/date-format";
 import { usePageHeroActions } from "./page-hero";
@@ -101,6 +102,14 @@ export function EmailMarketing({
       setSchedule(undefined);
   }
 
+  if (!manages(data.user))
+    return (
+      <FunnelBuilder
+        key={data.activeBusinessId}
+        businessId={data.activeBusinessId}
+      />
+    );
+
   return (
     <section className="panel marketing-panel">
       <div className="panel-heading">
@@ -140,23 +149,31 @@ export function EmailMarketing({
         </div>
       </div>
       <div className="toolbar email-tabs" aria-label="Email marketing sections">
-        {["Campaigns", "Templates", "Audience", "Delivery"].map((label) => (
-          <button
-            key={label}
-            type="button"
-            className={tab === label ? "selected" : ""}
-            aria-pressed={tab === label}
-            onClick={() => setTab(label)}
-          >
-            {label}
-          </button>
-        ))}
+        {["Campaigns", "Templates", "Audience", "Delivery", "Funnels"].map(
+          (label) => (
+            <button
+              key={label}
+              type="button"
+              className={tab === label ? "selected" : ""}
+              aria-pressed={tab === label}
+              onClick={() => setTab(label)}
+            >
+              {label}
+            </button>
+          ),
+        )}
       </div>
       {canManage && !data.emailConfigured && (
         <p className="info inset">
           Email delivery needs a configured sender. Drafts, approvals,
           templates, and audience management are available.
         </p>
+      )}
+      {tab === "Funnels" && (
+        <FunnelBuilder
+          key={data.activeBusinessId}
+          businessId={data.activeBusinessId}
+        />
       )}
       {tab === "Campaigns" && (
         <>
