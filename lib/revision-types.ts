@@ -9,6 +9,7 @@ export type Lead = {
 };
 import type { ScheduleEntry } from "./schedule";
 export type Contact = {
+  tags?: string[];
   id: string;
   businessId: string;
   name: string;

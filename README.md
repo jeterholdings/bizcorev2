@@ -188,3 +188,7 @@ Apply pending migrations and restart before use. Run `npm run test:centers` for 
 The existing tax workspace, finance synchronization, and staging ATD connection are preserved. Submitted intake references can route through the existing Team Portals inbox with source-confirmed receipts. Company activity can discover additional ATD delivery pipelines and tenant email pause controls without adding navigation destinations. Companion source deployment and explicitly verified v2 member grants are required for those operations; the existing legacy connection is retained. See [completion and rollout notes](docs/tax-meeting-completion-2026-12-16.md).
 
 The role-based tax staff workspace is available at `/team`. See [team portal setup, synthetic example and rollout boundaries](docs/team-portal-2026-12-16.md).
+
+### Native marketing funnels
+
+Marketing specialists can build and publish landing pages, capture consented leads, deliver a lead magnet, tag CRM contacts, configure nurture emails, and accept native consultation bookings that stop pending follow-ups. See [setup, operation, and training](docs/marketing-funnels.md). Run `npm run test:funnels` for integration checks and `npm run verify:funnels` for the recorded browser walkthrough.

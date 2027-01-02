@@ -1,3 +1,4 @@
+import { funnelAdmin } from "@/lib/funnels";
 import { startZoho, zohoRead, disconnectZoho } from "@/lib/zoho-mail";
 import { portalRestriction, portalContext } from "@/lib/team-portal";
 import { initialWorkspaceConfig } from "@/lib/workspace-capabilities";
@@ -46,11 +47,15 @@ async function handle(
     const { path } = await ctx.params;
     const action = path.join("/");
     if (
-      ["workspace-jobs", "notification-jobs"].includes(action) &&
+      ["workspace-jobs", "notification-jobs", "funnel-jobs"].includes(action) &&
       req.method === "GET"
     )
       return NextResponse.json(
-        await runWorkspaceJobs(req, action === "notification-jobs"),
+        await runWorkspaceJobs(
+          req,
+          action === "notification-jobs",
+          action === "funnel-jobs",
+        ),
         {
           headers: { "Cache-Control": "no-store" },
         },
@@ -247,6 +252,10 @@ async function handle(
             },
             { headers: { "Cache-Control": "private, no-store" } },
           );
+        if (action === "funnels" && ["GET", "POST"].includes(req.method))
+          return NextResponse.json(await funnelAdmin(actor, req.method, body), {
+            headers: { "Cache-Control": "private, no-store" },
+          });
         if (path[0] === "operations" && path.length === 2) {
           if (req.method === "GET" && path[1] === "ceo-file")
             return (await import("@/lib/atd-workspace")).ceoMigrationFile(

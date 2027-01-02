@@ -5,6 +5,7 @@ datasource db {
  provider = "postgresql"
 }
 model User {
+ ownedFunnels Funnel[]
  requestedTaskReviews TaskReviewRequest[] @relation("ReviewRequester")
  assignedTaskReviews TaskReviewRequest[] @relation("ReviewRecipient")
  taskPreferences TaskUserPreference[]
@@ -54,6 +55,7 @@ model Session {
  expiresAt DateTime
 }
 model Business {
+ funnels Funnel[]
  taskCustomization Json @default("{}")
  taskCustomizationVersion Int @default(1)
  workspacePreferences WorkspacePreference[]
@@ -345,6 +347,8 @@ model LoginAttempt {
 }
 
 model Contact {
+ funnelEnrollments FunnelEnrollment[]
+ tags String[] @default([])
  id String @id @default(cuid())
  business Business @relation(fields:[businessId],references:[id])
  owner User @relation(fields:[ownerId],references:[id])
@@ -835,4 +839,65 @@ model TaskApiKey {
  lastUsedAt DateTime?
  createdAt DateTime @default(now())
  @@index([businessId,userId])
+}
+
+model Funnel {
+ business Business @relation(fields:[businessId],references:[id],onDelete:Cascade)
+ owner User @relation(fields:[ownerId],references:[id])
+ id String @id @default(cuid())
+ businessId String
+ ownerId String
+ name String
+ version Int @default(1)
+ draft Json
+ published Json?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ enrollments FunnelEnrollment[]
+ bookings FunnelBooking[]
+ @@index([businessId])
+}
+model FunnelEnrollment {
+ contact Contact @relation(fields:[contactId],references:[id],onDelete:Cascade)
+ id String @id @default(cuid())
+ funnelId String
+ funnel Funnel @relation(fields:[funnelId],references:[id],onDelete:Cascade)
+ contactId String
+ email String
+ name String
+ token String @unique
+ status String @default("Active")
+ consentAt DateTime @default(now())
+ config Json
+ createdAt DateTime @default(now())
+ messages FunnelMessage[]
+ booking FunnelBooking?
+ @@unique([funnelId,email])
+}
+model FunnelMessage {
+ id String @id @default(cuid())
+ enrollmentId String
+ enrollment FunnelEnrollment @relation(fields:[enrollmentId],references:[id],onDelete:Cascade)
+ step Int
+ kind String
+ subject String
+ body String
+ ctaUrl String
+ dueAt DateTime
+ attemptedAt DateTime?
+ status String @default("Queued")
+ providerId String?
+ error String @default("")
+ @@unique([enrollmentId,step])
+ @@index([status,dueAt])
+}
+model FunnelBooking {
+ id String @id @default(cuid())
+ funnelId String
+ funnel Funnel @relation(fields:[funnelId],references:[id],onDelete:Cascade)
+ enrollmentId String @unique
+ enrollment FunnelEnrollment @relation(fields:[enrollmentId],references:[id],onDelete:Cascade)
+ slot DateTime
+ createdAt DateTime @default(now())
+ @@unique([funnelId,slot])
 }
